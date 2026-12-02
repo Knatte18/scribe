@@ -28,18 +28,13 @@ Language-specific skills (e.g. `golang-testing`) build framework mechanics on to
   Many items of one kind (error codes, commands, rules) share one table-driven test, not one test each.
   A redundant test is a defect exactly as a missing one is.
 - **Cover paths in proportion to what a test costs.**
-  A cheap test runs pure code against in-memory fakes, with no processes or disk.
-  It covers its behavior's corners as rows or assertions:
-  error paths at trust boundaries (invalid input, missing data, an unavailable dependency),
-  edge cases (empty, nil, boundary values, concurrent access)
-  and negative cases (no side effect on a rejected input).
-  An expensive test starts real processes, repositories or network, or needs long setup.
-  It drives broad flows through the public surface.
-  A single corner gets a row or test of its own there only when it broke before or guards something critical:
-  data loss, wrong code landing, or corrupted state.
-  Move a rule out of expensive code into cheap code to test its corners there.
+  A cheap test, of pure code against in-memory fakes, covers its behavior's corners as rows or assertions:
+  error paths at trust boundaries, edge cases and negative cases.
+  An expensive test, with real processes, repositories, network or long setup, drives broad flows;
+  a corner gets its own row there only when it broke before or guards against data loss or corrupted state.
+  Move a rule into cheap code to test its corners there.
   Neither covers inputs the type system rules out, nor internal misuse — see `code-quality`'s trust-the-caller rule.
-- **A project's own test rules win** where they set a stricter test budget than this skill.
+- **A project's own test rules win** where they set a stricter test budget.
 - **Existing tests keep passing** under the project's full suite, or the subset its own rules prescribe.
 
 ## Assertions
