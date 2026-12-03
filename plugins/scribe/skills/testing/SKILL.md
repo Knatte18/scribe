@@ -32,9 +32,13 @@ Language-specific skills (e.g. `golang-testing`) build framework mechanics on to
   error paths at trust boundaries, edge cases and negative cases.
   An expensive test, with real processes, repositories, network or long setup, drives broad flows;
   a corner gets its own row there only when it broke before or guards against data loss or corrupted state.
-  Move a rule into cheap code to test its corners there.
   Neither covers inputs the type system rules out, nor internal misuse — see `code-quality`'s trust-the-caller rule.
-- **A project's own test rules win** where they set a stricter test budget.
+- **Split a module that does I/O into a pure core and a thin shell.**
+  The core decides what to do and has no I/O; each of its corners is a row in its table tests.
+  The shell carries out the core's decisions and gets a few broad flow tests, one per family of effects.
+  A new effect extends its family's flow test instead of adding a test.
+- **A project's own test rules win** where they set a stricter test budget,
+  such as a cap on top-level tests or fixture setups per package that a test counts.
 - **Existing tests keep passing** under the project's full suite, or the subset its own rules prescribe.
 
 ## Assertions
