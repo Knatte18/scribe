@@ -71,7 +71,8 @@ Every tool is a dev dependency of the project, run from its `node_modules`;
 never install one globally.
 
 - **`node_modules` missing** — install from the lockfile with the runner's frozen install:
-  `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile` or `bun install --frozen-lockfile`.
+  `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable` (`--frozen-lockfile` on Yarn 1)
+  or `bun install --frozen-lockfile`.
   If the install fails, report the failure and stop.
 - **TypeScript or vitest not among the dev dependencies** — report it, then stop.
 - **ESLint or Prettier not among the dev dependencies** — the project has not adopted it;
