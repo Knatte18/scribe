@@ -15,6 +15,9 @@
 | [csharp-comments](csharp-comments/SKILL.md) | XML doc and inline comment rules for C#/.NET. Use when writing C# comments. |
 | [csharp-build](csharp-build/SKILL.md) | Build and test commands for C#/.NET. Use after completing a task. |
 | [csharp-testing](csharp-testing/SKILL.md) | Testing conventions for C#/.NET projects. Use when writing tests. |
+| [typescript-comments](typescript-comments/SKILL.md) | TSDoc and inline comment mechanics for TypeScript. Use when writing or reviewing TypeScript comments. |
+| [typescript-build](typescript-build/SKILL.md) | Type-check, lint, build and test commands for TypeScript. Use after completing a task. |
+| [typescript-testing](typescript-testing/SKILL.md) | Testing conventions for TypeScript projects with vitest. Use when writing tests. |
 | [handoff](handoff/SKILL.md) | Write a handoff document so a fresh session can continue this conversation's work. |
 
 `prose` and `conversation` are always active by default: `hooks/hooks.json` ships a `SessionStart` hook that asks the agent to load `scribe:conversation`, which builds on `scribe:prose`, once at the start of every session.
