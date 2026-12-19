@@ -20,13 +20,15 @@ Language-specific skills (e.g. `golang-testing`) build framework mechanics on to
   no goldens and no snapshots.
   A wrong rendering shows at once and breaks nothing.
   Tests of data that other code reads from such output, and tests of the file writing, stay.
-- **One test per behavior.**
-  A new test must cover a behavior no existing test covers;
-  otherwise the case is a row or an assertion in the test that already covers it.
+- **One test per area; extend before adding.**
+  Extend an existing table test or flow before writing a new top-level test:
+  a new case is a row or an assertion in the test that already covers its area,
+  and a new top-level test comes only when no test covers that area.
   A bug fix adds a regression row or assertion;
   a review finding adds a case only for a coverage gap, and otherwise corrects the wrong assertion.
   Many items of one kind (error codes, commands, rules) share one table-driven test, not one test each.
-  A redundant test is a defect exactly as a missing one is.
+  A redundant test is a defect exactly as a missing one is:
+  a change that makes a test redundant deletes it in the same change.
 - **Cover paths in proportion to what a test costs.**
   A cheap test, of pure code against in-memory fakes, covers its behavior's corners as rows or assertions:
   error paths at trust boundaries, edge cases and negative cases.
@@ -37,7 +39,7 @@ Language-specific skills (e.g. `golang-testing`) build framework mechanics on to
   The core is a module of its own that decides what to do and has no I/O;
   its tests run at its own public surface, and each corner is a row in its table tests.
   The shell carries out the core's decisions and gets a few broad flow tests, one per family of effects.
-  A new effect extends its family's flow test instead of adding a test.
+  A new effect, or a fix to one, extends its family's flow test instead of adding a test.
 - **A project's own test rules win** where they set a stricter test budget,
   such as a cap on top-level tests or fixture setups per package that a test counts.
 - **Existing tests keep passing** under the project's full suite, or the subset its own rules prescribe.

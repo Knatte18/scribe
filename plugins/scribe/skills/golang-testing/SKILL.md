@@ -43,6 +43,9 @@ func TestAdd(t *testing.T) {
 }
 ```
 
+- A new case in an area an existing `TestXxx` covers is a row in its table or a `t.Run` subtest of it.
+  A new `TestXxx` in that area comes only when the existing one cannot take the case:
+  it needs another build tag or test package, or `t.Setenv` or `t.Chdir` under a parallel parent.
 - The slice is `tests`, each entry `tt`.
 - `t.Error` by default; `t.Fatal` only when later assertions depend on this one.
 - Messages read `"Func(input) = got; want expected"`.
