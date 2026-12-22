@@ -53,7 +53,9 @@ Per-language skills (e.g. `golang-comments`) apply the Comments section below wi
 ## Function length
 
 - Consider a split when a function you add or change is longer than 60 lines.
-  The number is a point to consider, never a limit that a check or a reviewer enforces.
+  A lint or a reviewer may point at such a function.
+  The answer is a split, or the reason its parts cannot be named;
+  the count alone never blocks.
 - What decides is whether the parts can be named, not the count:
   a long table or a flat `switch` can stay.
 - Split by what each part does, so each gets a precise name and a docstring of its own.
@@ -111,6 +113,7 @@ A docstring is the comment that documents a function, type, file or package, wha
 5. Its length follows from that.
    Look again at a docstring of more than 10 lines of text: it tells how, or the function does too much.
 6. When code changes, a docstring that breaks these rules is cut to fit them, not updated and kept.
+   Long comments in the surrounding code are no model for new ones.
 
 **The test:** can the body of the function be rewritten, with the same behaviour, without touching the docstring?
 If yes, the docstring says WHAT.
@@ -133,6 +136,11 @@ Never comment WHAT the code does — refactor instead of narrating `for _, item 
 Code that seems to need many comments is a signal to decompose it into well-named functions.
 
 ### Every comment
+
+**No callers, no other packages.**
+No comment, inline ones included, says who calls the code or how another package of the repository behaves.
+An inline WHY may still state a constraint from outside the repository that forces this line,
+such as a rule of the operating system or a tool.
 
 **No end-of-line comments.**
 Comments go on their own line, above the code they describe — never at the end of a code line.

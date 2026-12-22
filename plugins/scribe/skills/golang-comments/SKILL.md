@@ -183,14 +183,12 @@ func ProcessOrder(order *Order) error {
 ## Error handling
 
 - Wrap with `fmt.Errorf("context: %w", err)` to preserve the error chain so callers can use `errors.Is`/`errors.Unwrap`.
-- Comment why you're wrapping only when it's not self-evident.
+- Comment a wrap only when its reason is not self-evident, and never with what a caller does with the error.
 
-**Example:**
+**Example — a self-evident wrap, so no comment:**
 
 ```go
 if err := db.Query(ctx, sql); err != nil {
-	// Wrapped so callers upstream can errors.Is() this against ErrUserNotFound
-	// without needing to know this call goes through the database layer at all.
 	return fmt.Errorf("load user profile: %w", err)
 }
 ```

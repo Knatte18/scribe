@@ -100,7 +100,8 @@ def create_CBI_from_SSB_and_RSI(SSB_quarterly, RSI_weekly, RSI_stop_date=None):
 
 ```python
 class LORSIPartitionClass:
-    """Logarithmic Repeated Sales Index for a single geographic partition.
+    """
+    Logarithmic Repeated Sales Index for a single geographic partition.
 
     Computes LORSI values across date ranges and BRA (floor area) groups.
     Supports filtering, serialization, and conversion to DataFrames.
@@ -127,8 +128,7 @@ Inline comments explain the domain reasoning behind a non-obvious step, so a rea
 - Use an inline comment on a step that isn't self-evident from the code alone — not on every step.
   A function with 5 logical steps does not need 5 comments;
   it needs one wherever the domain reasoning isn't already obvious from well-named identifiers.
-- Write in natural language: "Extract the date where the CBI data will start.
-  This is simply the first date in the SSB data."
+- Write in natural language: "The CBI starts with the SSB data, because the first RSI weeks hold too few sales."
 
 ### Good vs bad examples
 
@@ -137,7 +137,7 @@ Inline comments explain the domain reasoning behind a non-obvious step, so a rea
 min_date = df["date"].min()  # get min date
 
 # GOOD — explains the domain reasoning behind the operation
-# Extract the date where the CBI data will start. This is simply the first date in the SSB data.
+# The CBI starts with the SSB data, because the first RSI weeks hold too few sales.
 CBI_start_date = SSB_quarterly["date"].min()
 ```
 
