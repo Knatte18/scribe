@@ -28,18 +28,16 @@ The goal is **readable code** — a developer understands what a module does wit
 
 ```python
 # BAD — text on the same line as opening quotes
-def foo():
-    """Create random fold assignments for n_rows.
-
-    Returns an array of length n_rows.
+def is_station_silent(last_report, now):
+    """Tells whether a station has sent nothing for six hours or more.
+    A station that has never reported, with last_report None, is silent too.
     """
 
 # GOOD — opening quotes alone on first line, text starts on the next line
-def foo():
+def is_station_silent(last_report, now):
     """
-    Create random fold assignments for n_rows.
-
-    Returns an array of length n_rows.
+    Tells whether a station has sent nothing for six hours or more.
+    A station that has never reported, with last_report None, is silent too.
     """
 ```
 
@@ -47,12 +45,12 @@ def foo():
 - **Never write a one-liner that restates the function name.** `def load_data` does not need `"""Load data."""`.
   Say what the name leaves open: which data, in what shape, and when loading fails.
 - The docstring says WHAT, as far as the name and signature do not already say so:
-  1. What the function does at the domain level — not "processes data" but "stitches together a CBI price index from two sources".
+  1. What the function does at the domain level — not "checks the sensor" but "finds the hours when an iced-up wind gauge reported calm weather".
   2. What it returns — the structure, columns, or shape of the output.
   3. What it changes, and which exceptions it raises when.
 - It never says HOW, and never names a caller.
   When a function's steps need explaining, decompose it into named functions.
-- Include `Args:` when parameters carry domain meaning not obvious from the name (e.g., `std_ratio`, `filter_outliers`, `RSI_stop_date`).
+- Include `Args:` when parameters carry domain meaning not obvious from the name (e.g., `calm_threshold`, `lapse_rate`, `mast_height`).
 - Include `Returns:` when the return value is a complex structure (DataFrame with specific columns, tuple, dict).
 
 ### Good vs bad examples
@@ -75,41 +73,41 @@ def _parse_size(text: str) -> int:
 
 ```python
 # BAD — restates the function name, tells the reader nothing
-def create_CBI_from_SSB_and_RSI(SSB_quarterly, RSI_weekly, RSI_stop_date=None):
-    """Create CBI from SSB and RSI data."""
+def build_wind_rose(observations, calm_threshold):
+    """Build a wind rose from observations."""
 
 # GOOD — explains the domain purpose and the output structure, without narrating the algorithm
-def create_CBI_from_SSB_and_RSI(SSB_quarterly, RSI_weekly, RSI_stop_date=None):
+def build_wind_rose(observations, calm_threshold):
     """
-    Stitches together a CBI price index from two different price indices,
-    preferring SSB_quarterly before RSI_weekly is sufficiently populated and RSI_weekly for the main period.
+    Tells how often the wind at one station blows from each compass direction.
+    Raises ValueError when observations is empty.
 
     Args:
-        RSI_stop_date: last date taken from RSI_weekly; None takes all of it.
+        observations: pairs of bearing in degrees and speed in metres per second.
+        calm_threshold: speed below which the wind counts as having no direction.
 
-    Returns: DataFrame with "date" and "price" columns, plus additional information
-        on how the index was created, and a "count" column representative of the
-        number of transactions used to compute the index.
+    Returns:
+        dict that maps "N", "NE", "E", "SE", "S", "SW", "W" and "NW" to their shares of the observations.
+        The key "calm" holds the remaining share, so the values add up to 1.
     """
 ```
 
 ### Class docstrings
 
 - Document the class's purpose and list key instance variables with their meaning.
-- Domain-specific abbreviations are acceptable in variable names when the docstring defines them (e.g., `df_MT` — DataFrame of Matched Transactions).
+- Domain-specific abbreviations are acceptable in variable names when the docstring defines them (e.g., `max_rh` — the day's highest relative humidity).
 
 ```python
-class LORSIPartitionClass:
+class GaleWarning:
     """
-    Logarithmic Repeated Sales Index for a single geographic partition.
-
-    Computes LORSI values across date ranges and BRA (floor area) groups.
-    Supports filtering, serialization, and conversion to DataFrames.
+    A gale warning that one weather station has raised.
+    Once lifted, it never comes back into force.
 
     Instance variables:
-        LORSI: 3D numpy array (geo × BRA × time) of index values.
-        count: 3D numpy array of transaction counts per cell.
-        BRA_split: boolean array indicating which BRA groups are active.
+        station_id: the station whose wind gauge set the warning off.
+        raised_at: when the warning came into force, in UTC.
+        lifted_at: when it ended, in UTC, or None while it is in force.
+        peak_gust: strongest gust since raised_at, in metres per second.
     """
 ```
 
@@ -128,29 +126,29 @@ Inline comments explain the domain reasoning behind a non-obvious step, so a rea
 - Use an inline comment on a step that isn't self-evident from the code alone — not on every step.
   A function with 5 logical steps does not need 5 comments;
   it needs one wherever the domain reasoning isn't already obvious from well-named identifiers.
-- Write in natural language: "The CBI starts with the SSB data, because the first RSI weeks hold too few sales."
+- Write in natural language: "Pressure near sea level drops 1 hPa per 8 metres, so stations compare only at sea level."
 
 ### Good vs bad examples
 
 ```python
 # BAD — mechanical, tells you nothing beyond what the code says
-min_date = df["date"].min()  # get min date
+# Add an eighth of altitude to station_pressure.
+sea_level_pressure = station_pressure + altitude / 8
 
 # GOOD — explains the domain reasoning behind the operation
-# The CBI starts with the SSB data, because the first RSI weeks hold too few sales.
-CBI_start_date = SSB_quarterly["date"].min()
+# Pressure near sea level drops 1 hPa per 8 metres, so stations compare only at sea level.
+sea_level_pressure = station_pressure + altitude / 8
 ```
 
 ```python
-# BAD — no comments, reader must reverse-engineer the filtering logic
-df = df.dropna(subset=['grunnkrets_number', 'postcode', 'sold_date', 'location', 'BRA-i', 'price_inc_debt'])
-df = df[df['price_inc_debt'] != 0]
+# BAD — no comment, the reader must guess why a plausible reading is thrown away
+if solar_radiation > 800 and not fan_running:
+    air_temperature = None
 
-# GOOD — explains what data quality rules are being enforced and why
-# Remove transactions with missing geographic or property data — these cannot be placed in any partition.
-df = df.dropna(subset=['grunnkrets_number', 'postcode', 'sold_date', 'location', 'BRA-i', 'price_inc_debt'])
-# Exclude zero-price transactions, which represent non-market transfers (gifts, inheritance).
-df = df[df['price_inc_debt'] != 0]
+# GOOD — explains which data quality rule is being enforced and why
+# In strong sun, the thermometer housing overheats without its fan, so it reads warmer than the air.
+if solar_radiation > 800 and not fan_running:
+    air_temperature = None
 ```
 
 ## Line-wrap style
@@ -165,13 +163,13 @@ See `prose`'s Line-breaks rule for the full rule.
 ```python
 # BAD — single unbroken line, hides sentence boundaries from diffs and citations
 """
-Returns the transactions in the raw file, without the zero-price rows. A row without a sale date is kept, and its "sold_date" is NaT.
+Restarts the station and sets its clock to UTC. Readings it has not yet uploaded are lost, but the day's rainfall total survives.
 """
 
 # GOOD — one sentence per line, with a clause-boundary break inside the second sentence
 """
-Returns the transactions in the raw file, without the zero-price rows.
-A row without a sale date is kept,
-and its "sold_date" is NaT.
+Restarts the station and sets its clock to UTC.
+Readings it has not yet uploaded are lost,
+but the day's rainfall total survives.
 """
 ```

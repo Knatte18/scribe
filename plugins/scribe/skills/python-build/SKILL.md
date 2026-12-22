@@ -48,7 +48,7 @@ import numpy as np
 import pandas as pd
 
 # Domain packages
-from mypackage.timeseries import to_period_index
+from weather_network.stations import find_nearest_station
 
 # Local packages
 import project_config
@@ -64,7 +64,7 @@ import file_io as fio
 - Configure logging at the module level using `logging.getLogger(__name__)`.
 - Use structured format: `[%(asctime)s] {%(filename)s:%(lineno)d} %(levelname)s - %(message)s`.
 - Use appropriate levels: `info` for status, `warning` for recoverable issues, `error` for failures.
-- Log messages should be descriptive with context: `"Extracting CBI into cube form..."`, not `"Processing..."`.
+- Log messages should be descriptive with context: `"Uploading rainfall from station 42..."`, not `"Processing..."`.
 
 ## Configuration
 

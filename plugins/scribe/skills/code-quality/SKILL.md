@@ -43,7 +43,7 @@ Per-language skills (e.g. `golang-comments`) apply the Comments section below wi
 - Encode the operation and its inputs/outputs — not a generic verb.
   A reader should know what data is produced and from what inputs without reading the implementation.
   - Weak: `process_data`, `build_index`, `get_results`, `transform`, `run`, `handle`
-  - Strong: `create_pressure_map_from_sensor_readings`, `load_transactions_from_parquet`
+  - Strong: `create_pressure_map_from_sensor_readings`, `find_frost_nights_in_temperature_log`
 - Can't name it precisely on the first attempt?
   It's doing too much — split it.
 - No file, module or package is named `utils`, `helpers`, `common`, `misc` or the like.
