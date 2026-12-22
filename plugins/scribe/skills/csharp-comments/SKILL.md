@@ -31,23 +31,14 @@ namespace Checkout
 
 - Every method and type **must** have a `/// <summary>` XML doc comment, `public` or not.
   A member that implements an interface member or overrides a base member has `/// <inheritdoc/>` instead (see below).
-- The summary says WHAT: what goes in, what comes out, what changes and when it fails.
+- The summary says WHAT: what goes in, what comes out and what changes.
   It never says HOW, and never names a caller.
+- The signature shows no throw, so the summary may name a failure correct use can meet, such as a missing file.
 - **Never write `<param>`, `<typeparam>`, `<returns>` or `<exception>` tags** as a list down a member's XML doc.
   The `/// <summary>` alone is the doc;
-  when a parameter, the return value or a thrown exception needs a word, the summary's own sentences say it.
+  when a parameter, the return value or such a failure needs a word, the summary's own sentences say it.
 
-**Bad example** — tells the steps, names a helper and a caller, and still does not say which text is valid:
-
-```csharp
-/// <summary>
-/// First cuts the suffix with <see cref="string.Substring(int, int)"/>, then parses the rest and multiplies.
-/// It is called by CheckConfig before the size reaches the mount step.
-/// </summary>
-private static ulong ParseSize(string text) {
-```
-
-**Good example** — tells what may go in, what comes out and when it fails:
+**Example** — parses outside text, so it names the failure:
 
 ```csharp
 /// <summary>
@@ -57,25 +48,12 @@ private static ulong ParseSize(string text) {
 private static ulong ParseSize(string text) {
 ```
 
-**Bad example** — a tag list:
-
-```csharp
-/// <summary>
-/// Reserves stock for an order line.
-/// </summary>
-/// <param name="sku">The SKU.</param>
-/// <param name="quantity">The quantity.</param>
-/// <returns>The reservation.</returns>
-/// <exception cref="InvalidOperationException">Thrown when stock is short.</exception>
-public Reservation ReserveStock(string sku, int quantity) {
-```
-
-**Good example:**
+**Example** — states what the caller must respect, and names no exception:
 
 ```csharp
 /// <summary>
 /// Reserves the given quantity of a SKU against warehouse stock and returns the unconfirmed reservation.
-/// It throws <see cref="InvalidOperationException"/> when the warehouse holds less than the quantity.
+/// The warehouse must hold at least the quantity.
 /// </summary>
 public Reservation ReserveStock(string sku, int quantity) {
 ```
@@ -94,24 +72,13 @@ public Reservation ReserveStock(string sku, int quantity) {
 XML-doc tooling collapses consecutive `///` comment lines into one rendered paragraph, the same way CommonMark does for markdown, so a semantic line break is invisible to a reader of the rendered doc.
 See `prose`'s Line-breaks rule for the full rule.
 
-**Bad example:**
-
-```csharp
-/// <summary>
-/// Stores the order at catalog prices, less any active discount codes, and returns
-/// its confirmation number. An order with an unknown product is not stored, and the
-/// method throws <see cref="ArgumentException"/>.
-/// </summary>
-public string ProcessOrder(Order order) {
-```
-
-**Good example:**
+**Example:**
 
 ```csharp
 /// <summary>
 /// Stores the order at catalog prices, less any active discount codes, and returns its confirmation number.
-/// An order with an unknown product is not stored,
-/// and the method throws <see cref="ArgumentException"/>.
+/// The order holds at least one product,
+/// and the catalog lists every product in it.
 /// </summary>
 public string ProcessOrder(Order order) {
 ```

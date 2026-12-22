@@ -14,8 +14,9 @@ Per-language skills (e.g. `golang-comments`) apply the Comments section below wi
 
 ## Validate at boundaries, trust everything internal
 
-- Validate only at trust boundaries — user input, external APIs, another process, another team's code.
-  Never re-validate an invariant already guaranteed by the type system, a constructor, or a caller you control.
+- Validate outside data at the trust boundary, and only there:
+  user input, command-line arguments, config files, network responses, another process's output and an agent's input.
+  Never re-validate an invariant already guaranteed by the type system, a constructor, or a caller.
 - Let internal errors propagate.
   Wrap only where the call site acts on the added context, or where crossing an API boundary requires translation — never "just in case."
 - Don't handle scenarios that can't happen.
@@ -65,20 +66,20 @@ Per-language skills (e.g. `golang-comments`) apply the Comments section below wi
 
 ## Errors and control flow
 
-- Fail loud on programmer errors — a violated invariant, impossible internal state.
-  Panic, assert, or raise.
-- Fail informative on operational errors — bad input, an unavailable dependency.
-  Return or raise something the caller can act on.
+- Panic or raise for an impossible state only where the language forces a branch for it,
+  such as after a switch over a closed set.
+  Add no check to reach one.
+- Fail informative on operational errors — malformed outside data, an unavailable dependency.
+  Return or raise something the caller can act on, and never swallow one.
 - No code path for something the code's own guarantees already prevent.
 - Fix a defect at its source; don't band-aid the symptom.
   A NaN or similar invalid result from your own logic usually means an upstream bug — division by zero, an unhandled edge case — not a state to tolerate.
   Trace back and fix the defect;
   don't add a check that special-cases the invalid output as if it were expected.
   This is about bugs in your own logic, not boundary validation of untrusted external input — that's the separate rule above.
-- For a non-public-API module, assume the caller uses it correctly.
-  Don't build failure handling — or write tests — for every misuse a caller could invent;
-  that's the caller's discipline to get right, not this module's job to defend against.
-  Reserve defensive handling for genuine public APIs, where the caller is unknown and uncontrolled.
+- Make the signature strict, so that wrong use is hard to write.
+  Wrong use is the caller's fault: write no guard and no test for it in any API, public ones included.
+  Leave existing guards your change does not touch as they are.
 
 ## File and module organization
 
@@ -102,13 +103,19 @@ A docstring is the comment that documents a function, type, file or package, wha
 1. Every function, type and file has one, exported or not.
    A docstring the language's tooling inherits from an interface or base member counts as the member's own,
    unless the member adds behavior beyond that contract.
-2. It says WHAT: what goes in, what comes out, what it changes, and when it fails,
+2. It says WHAT: what goes in, what comes out and what it changes,
    as far as the name and signature do not already say so.
    For a type, it says what an instance represents and what always holds for it.
+   - What a caller must respect is stated as what goes in, such as "a whole number above zero",
+     never as the exception, error or panic that breaking it gives.
+   - It names a failure only when correct use can meet it,
+     and the signature does not show it or the caller must tell it apart from other failures.
+     The failure takes one short sentence.
+     Parsing outside text that may be malformed is correct use.
 3. It never says HOW: no steps, no order of work, no helper it calls.
 4. It never names another package, tool or process, and never says who calls it.
    Nor does it name or compare with another symbol: no "unlike `X`", no "see also".
-   The names it may use are its own, those in its signature, a type's own members, an error it fails with,
+   The names it may use are its own, those in its signature, a type's own members, the error of a failure item 2 admits,
    and a standard-library or language contract it satisfies.
 5. Its length follows from that.
    Look again at a docstring of more than 10 lines of text: it tells how, or the function does too much.

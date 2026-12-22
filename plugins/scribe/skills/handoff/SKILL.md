@@ -26,11 +26,6 @@ It keeps open PRs, in-flight work, and constraints.
 Reject these anti-pattern headings on sight — none of them belongs in a handoff: "Done this session", "Changes made", "Completed work", "Recent commits".
 Work already committed is described by its commit;
 work already merged is described by its PR — never restated in the handoff.
-Anti-pattern examples, each with why it fails the test above:
-- A committed refactor — already captured by its commit; a fresh agent reads the commit, not a restatement.
-- A green test run with its duration — not durable state; it doesn't change what a fresh agent does next.
-- A merged PR's contents — already captured by the PR; reference its number/URL instead.
-- A review whose file is already committed at a known path — reference the path instead of restating its findings.
 
 **If this handoff replaces an existing handoff document, draft the new document first — before opening the old file.**
 Draft every section from this skill's own rules, using only the current conversation and current state (git status, worktree state, task status);

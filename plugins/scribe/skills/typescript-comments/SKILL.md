@@ -53,22 +53,12 @@ A member that inherits its doc already has one (see Interface implementations an
 - Never restate types: the signature carries them.
   No JSDoc `{type}` braces, no `@type`, `@param {string}` or `@returns {Promise<User>}`.
 - **No `@param`, `@returns` or `@throws` tag lists.**
-  When a parameter, the result or a thrown error needs a word, the summary's own sentences say it.
-  A thrown error is not in the signature, so a meaningful one is named in the summary.
+  When a parameter, the result or a failure needs a word, the summary's own sentences say it.
+- The signature shows no throw, so the summary may name a failure correct use can meet, such as a dropped connection.
 - Methods: don't repeat the class name ("Deletes this user," not "User deletes the user").
 - Boolean-returning functions: "Reports whether," not "Returns true if."
 
-**Bad — tells the steps, names a helper and a caller, and still does not say which text is valid:**
-
-```ts
-/**
- * First cuts the suffix with `String.slice`, then parses the rest and multiplies.
- * It is called by `checkConfig` before the size reaches the mount step.
- */
-function parseSize(text: string): number {
-```
-
-**Good — tells what may go in, what comes out and when it fails:**
+**Example** — parses outside text, so it names the failure:
 
 ```ts
 /**
@@ -76,28 +66,6 @@ function parseSize(text: string): number {
  * It throws `RangeError` for any other text.
  */
 function parseSize(text: string): number {
-```
-
-**Bad — a tag list that restates the signature:**
-
-```ts
-/**
- * Gets a user.
- * @param id - The ID.
- * @returns The user.
- * @throws Error if not found.
- */
-export async function getUser(id: number): Promise<User> {
-```
-
-**Good:**
-
-```ts
-/**
- * Retrieves the user with the given ID.
- * It rejects with `NotFoundError` when no user has the ID.
- */
-export async function getUser(id: number): Promise<User> {
 ```
 
 ---

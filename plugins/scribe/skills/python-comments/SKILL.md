@@ -24,46 +24,23 @@ The goal is **readable code** — a developer understands what a module does wit
   A method that overrides a documented base method inherits that docstring,
   and gets its own only when it adds behavior beyond the base contract.
 - Use **Google-style** docstrings.
-- **Multi-line docstrings start the text on the line after the opening `"""`**, never on the same line:
-
-```python
-# BAD — text on the same line as opening quotes
-def is_station_silent(last_report, now):
-    """Tells whether a station has sent nothing for six hours or more.
-    A station that has never reported, with last_report None, is silent too.
-    """
-
-# GOOD — opening quotes alone on first line, text starts on the next line
-def is_station_silent(last_report, now):
-    """
-    Tells whether a station has sent nothing for six hours or more.
-    A station that has never reported, with last_report None, is silent too.
-    """
-```
-
+- **Multi-line docstrings start the text on the line after the opening `"""`**, never on the same line.
 - A docstring that says everything in one sentence stays on one line: `"""Return True if x is positive."""`
 - **Never write a one-liner that restates the function name.** `def load_data` does not need `"""Load data."""`.
-  Say what the name leaves open: which data, in what shape, and when loading fails.
+  Say what the name leaves open: which data, and in what shape.
 - The docstring says WHAT, as far as the name and signature do not already say so:
   1. What the function does at the domain level — not "checks the sensor" but "finds the hours when an iced-up wind gauge reported calm weather".
   2. What it returns — the structure, columns, or shape of the output.
-  3. What it changes, and which exceptions it raises when.
+  3. What it changes.
+- The signature shows no raise, so the docstring may name a failure correct use can meet, such as a missing file.
 - It never says HOW, and never names a caller.
   When a function's steps need explaining, decompose it into named functions.
 - Include `Args:` when parameters carry domain meaning not obvious from the name (e.g., `calm_threshold`, `lapse_rate`, `mast_height`).
 - Include `Returns:` when the return value is a complex structure (DataFrame with specific columns, tuple, dict).
 
-### Good vs bad examples
+**Example** — parses outside text, so it names the failure:
 
 ```python
-# BAD — tells the steps, names a helper and a caller, and still does not say which text is valid
-def _parse_size(text: str) -> int:
-    """
-    First cuts the suffix with str.removesuffix, then parses the rest and multiplies.
-    It is called by check_config before the size reaches the mount step.
-    """
-
-# GOOD — tells what may go in, what comes out and when it fails
 def _parse_size(text: str) -> int:
     """
     Returns the bytes text names: a whole number above zero, optionally followed by KiB, MiB, GiB or TiB.
@@ -71,19 +48,15 @@ def _parse_size(text: str) -> int:
     """
 ```
 
-```python
-# BAD — restates the function name, tells the reader nothing
-def build_wind_rose(observations, calm_threshold):
-    """Build a wind rose from observations."""
+**Example** — `Args:` and `Returns:` carry the domain meaning and the output structure:
 
-# GOOD — explains the domain purpose and the output structure, without narrating the algorithm
+```python
 def build_wind_rose(observations, calm_threshold):
     """
     Tells how often the wind at one station blows from each compass direction.
-    Raises ValueError when observations is empty.
 
     Args:
-        observations: pairs of bearing in degrees and speed in metres per second.
+        observations: one or more pairs of bearing in degrees and speed in metres per second.
         calm_threshold: speed below which the wind counts as having no direction.
 
     Returns:
@@ -128,24 +101,9 @@ Inline comments explain the domain reasoning behind a non-obvious step, so a rea
   it needs one wherever the domain reasoning isn't already obvious from well-named identifiers.
 - Write in natural language: "Pressure near sea level drops 1 hPa per 8 metres, so stations compare only at sea level."
 
-### Good vs bad examples
+**Example:**
 
 ```python
-# BAD — mechanical, tells you nothing beyond what the code says
-# Add an eighth of altitude to station_pressure.
-sea_level_pressure = station_pressure + altitude / 8
-
-# GOOD — explains the domain reasoning behind the operation
-# Pressure near sea level drops 1 hPa per 8 metres, so stations compare only at sea level.
-sea_level_pressure = station_pressure + altitude / 8
-```
-
-```python
-# BAD — no comment, the reader must guess why a plausible reading is thrown away
-if solar_radiation > 800 and not fan_running:
-    air_temperature = None
-
-# GOOD — explains which data quality rule is being enforced and why
 # In strong sun, the thermometer housing overheats without its fan, so it reads warmer than the air.
 if solar_radiation > 800 and not fan_running:
     air_temperature = None
@@ -158,15 +116,9 @@ This is a display difference only — the text stays fully readable,
 and the addressing/diff-locality benefit holds regardless of how it renders.
 See `prose`'s Line-breaks rule for the full rule.
 
-### Good vs bad examples
+**Example:**
 
 ```python
-# BAD — single unbroken line, hides sentence boundaries from diffs and citations
-"""
-Restarts the station and sets its clock to UTC. Readings it has not yet uploaded are lost, but the day's rainfall total survives.
-"""
-
-# GOOD — one sentence per line, with a clause-boundary break inside the second sentence
 """
 Restarts the station and sets its clock to UTC.
 Readings it has not yet uploaded are lost,

@@ -34,7 +34,8 @@ Language-specific skills (e.g. `golang-testing`) build framework mechanics on to
   error paths at trust boundaries, edge cases and negative cases.
   An expensive test, with real processes, repositories, network or long setup, drives broad flows;
   a corner gets its own row there only when it broke before or guards against data loss or corrupted state.
-  Neither covers inputs the type system rules out, nor internal misuse — see `code-quality`'s trust-the-caller rule.
+  Neither covers inputs the type system rules out, nor wrong use of any API;
+  see `code-quality`'s Errors and control flow.
 - **Split a module that does I/O into a pure core and a thin shell** when its decisions have corners worth testing.
   The core is a module of its own that decides what to do and has no I/O;
   its tests run at its own public surface, and each corner is a row in its table tests.
