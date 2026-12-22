@@ -16,8 +16,8 @@ Install it once per machine at user level;
 its skills are then available in every session.
 
 The plugin's `SessionStart` hook ([plugins/scribe/hooks/hooks.json](plugins/scribe/hooks/hooks.json)) asks the agent to load `scribe:conversation` and `scribe:prose`.
-It stays silent when the `LYM_STRAND_NAME` environment variable is non-empty;
-a launcher that sends its own skill-load turn sets it.
+It prints nothing when the `SCRIBE_NO_SESSION_REMINDER` environment variable is non-empty;
+set it, for example to `1`, if you load the skills another way.
 
 The marketplace also carries `prowler` (`/plugin install prowler@scribe`).
 It fetches pages that `WebFetch` cannot read, such as bot-blocked or JS-rendered ones, as markdown, and searches and reads GitHub repositories without cloning them.

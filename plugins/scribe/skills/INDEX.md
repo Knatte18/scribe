@@ -20,6 +20,8 @@
 | [typescript-testing](typescript-testing/SKILL.md) | Testing conventions for TypeScript projects with vitest. Use when writing tests. |
 | [handoff](handoff/SKILL.md) | Write a handoff document so a fresh session can continue this conversation's work. |
 
-`prose` and `conversation` are always active by default: `hooks/hooks.json` ships a `SessionStart` hook that asks the agent to load `scribe:conversation`, which builds on `scribe:prose`, once at the start of every session in which the `LYM_STRAND_NAME` environment variable is unset or empty.
+`prose` and `conversation` are always active by default: `hooks/hooks.json` ships a `SessionStart` hook that asks the agent to load `scribe:conversation`, which builds on `scribe:prose`, once at the start of every session.
+The hook prints nothing when the `SCRIBE_NO_SESSION_REMINDER` environment variable is non-empty;
+set it if you load the skills another way.
 The hook can only ask, not force-load;
 a tool that writes its own agent prompts should also name the skills it wants loaded.
