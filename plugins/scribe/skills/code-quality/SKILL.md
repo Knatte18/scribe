@@ -1,6 +1,6 @@
 ---
 name: code-quality
-description: Strict, clean code guidelines, including comments and docstrings — naming, abstraction, error handling, file organization, and comment content. Use before editing code.
+description: Strict, clean code guidelines, including comments and docstrings — naming, function length, abstraction, error handling, file organization, and comment content. Use before editing code.
 ---
 
 # Code Quality Skill
@@ -28,12 +28,15 @@ Per-language skills (e.g. `golang-comments`) apply the Comments section below wi
 
 - Don't extract a helper, interface, or config knob until two real call sites need it,
   or the extraction is required to make the one call site correct.
+  Splitting a function that does too much needs no second call site (see Function length, below).
 - Three similar lines beat a premature abstraction.
 - Don't design for a requirement that hasn't been asked for.
 - No half-finished implementations.
   If scope grows mid-task, finish the current piece before starting the next.
 
 ## Naming
+
+**The principle:** if a reader cannot tell what something does without opening it, it is not finished.
 
 - Full, descriptive names.
   No abbreviations, except an established domain term already defined elsewhere in the codebase.
@@ -43,6 +46,20 @@ Per-language skills (e.g. `golang-comments`) apply the Comments section below wi
   - Strong: `create_pressure_map_from_sensor_readings`, `load_transactions_from_parquet`
 - Can't name it precisely on the first attempt?
   It's doing too much — split it.
+- No file, module or package is named `utils`, `helpers`, `common`, `misc` or the like.
+  Name it for the concept it owns.
+  A function that fits no such file belongs beside its caller.
+
+## Function length
+
+- Consider a split when a function you add or change is longer than 60 lines.
+  The number is a point to consider, never a limit that a check or a reviewer enforces.
+- What decides is whether the parts can be named, not the count:
+  a long table or a flat `switch` can stay.
+- Split by what each part does, so each gets a precise name and a docstring of its own.
+  Cutting a function into `step1` and `step2` is no split.
+- A docstring that has to list steps is a sign that the function needs a split, whatever its length.
+- Leave long functions your change does not touch as they are.
 
 ## Errors and control flow
 
@@ -69,54 +86,57 @@ Per-language skills (e.g. `golang-comments`) apply the Comments section below wi
 
 ## Comments
 
-A comment — inline or doc/docstring — follows the same discipline as the code around it.
+**The principle:** a function's name, signature and docstring together tell a reader everything they need to know:
+WHAT it does, and whether it is relevant to them.
+HOW it does it never belongs there.
+
 This section covers what a comment may contain;
 see `prose` for how to write it — terse, no padding, no empty intensifiers, semantic line breaks.
 
-**Restraint first.**
+### Docstrings
+
+A docstring is the comment that documents a function, type, file or package, whatever the language calls it.
+
+1. Every function, type and file has one, exported or not.
+   A docstring the language's tooling inherits from an interface or base member counts as the member's own,
+   unless the member adds behavior beyond that contract.
+2. It says WHAT: what goes in, what comes out, what it changes, and when it fails,
+   as far as the name and signature do not already say so.
+   For a type, it says what an instance represents and what always holds for it.
+3. It never says HOW: no steps, no order of work, no helper it calls.
+4. It never names another package, tool or process, and never says who calls it.
+   Nor does it name or compare with another symbol: no "unlike `X`", no "see also".
+   The names it may use are its own, those in its signature, a type's own members, an error it fails with,
+   and a standard-library or language contract it satisfies.
+5. Its length follows from that.
+   Look again at a docstring of more than 10 lines of text: it tells how, or the function does too much.
+6. When code changes, a docstring that breaks these rules is cut to fit them, not updated and kept.
+
+**The test:** can the body of the function be rewritten, with the same behaviour, without touching the docstring?
+If yes, the docstring says WHAT.
+If the docstring has to change too, it says HOW.
+
+History, measurements, rejected alternatives and incidents belong in no docstring.
+
+**File headers** follow the same rules at file scope:
+header and filename together let a reader decide whether this is the right file, without opening it.
+
+**Package and module docs** follow them too: what the package is for and what it offers.
+How its parts work together goes in a design doc, or nowhere when no reader needs it.
+
+### Comments inside a function
+
 Default to no comment;
 names and structure carry the explanation.
 Write one only when the WHY is non-obvious: a hidden constraint, a subtle invariant, a workaround for a specific bug, behavior that would surprise a reader.
 Never comment WHAT the code does — refactor instead of narrating `for _, item := range items` as `// loop through items`.
-Code that seems to need many comments to explain itself is a signal to decompose it into well-named functions with their own doc comments, not to write a longer one.
+Code that seems to need many comments is a signal to decompose it into well-named functions.
 
-**Necessary and sufficient.**
-Signature + doc comment must let a reader decide whether a symbol fits their task without opening the file.
-Two violations:
-- **Insufficient** — omits the purpose/why, or leans on another symbol (see Self-contained, below).
-- **Excessive** — tangential remarks, edge-case cataloguing, history, measured numeric deltas, rejected-alternative trails, incident narrative, unrelated commentary.
-  If it doesn't help judge fitness, cut it.
-  A doc comment past ten or fifteen lines usually means implementation narrative has crept in.
-
-**Self-contained.**
-States only what the symbol does and why — never in terms of, compared to, or dependent on another named symbol.
-Test: is it correct to a reader with zero knowledge of any other named symbol in the codebase?
-"Unlike `X`, this does..." belongs in a package/module doc or design doc, never here — no exception for a well-justified comparison.
-No "see also"/"for reference" pointers elsewhere, either.
-
-Two exceptions: self-reference (the doc comment naming its own symbol, per the language's convention) and stdlib/language contracts (a standard-library type, or an interface being satisfied — these don't rename or drift).
-
-Where information belongs:
-- What the symbol does, why, and the facts that decide fitness (behavior contract, meaningful failure modes) → the comment.
-- How it works internally, including what it calls → the code, never restated.
-- Relationships to other symbols, history, wider patterns → a package/module doc or design doc — or nowhere, if not needed to use the symbol.
-
-**No enumerated-consumer lists.**
-Naming every current caller or writer of a shared symbol (e.g. "the logger, the scheduler, and the exporter all write it") turns an unrelated change elsewhere into a forced edit here — see `prose`'s "Don't pin a perishable specific".
-Name the group instead, unless the specific names are load-bearing to the point being made.
+### Every comment
 
 **No end-of-line comments.**
 Comments go on their own line, above the code they describe — never at the end of a code line.
 An aligned end-of-line comment in a grouped block forces every sibling line to realign (and shows up in the diff) whenever one identifier's length changes;
 an above-line comment avoids that.
-
-**File headers — same contract, file scope.**
-Header + filename should let a reader decide with high probability whether this is the right file, without opening it.
-Same two failure modes: insufficient (doesn't say what's in the file), excessive (padded past what's needed to judge relevance).
-Skip it when the file is the only one in its directory/module — nothing to disambiguate from, and the module-level doc already covers it;
-a small file that shares its directory with others still needs one, since size isn't what the exception turns on.
-
-**Why:** signature+docstring and file headers meeting this bar are what a mechanical tool (tree-sitter or similar) needs to build a table of contents — per file, per directory — without parsing implementation.
-That's how an LLM finds the right file or symbol by reading descriptions, not code.
 
 Prohibited: commented-out code (delete it — version control has the history), edit-history comments ("added in v2"), referencing the current task/ticket/requester (belongs in the commit message), padding.

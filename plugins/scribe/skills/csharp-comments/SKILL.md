@@ -13,14 +13,13 @@ Guidelines for code comments and XML documentation in C#/.NET.
 
 ## File header
 
-See `scribe:code-quality`'s Comments section for the file-header rule and its sole-file exception.
+Every file has a header; see `scribe:code-quality`'s Comments section for what it holds.
 In C#, the header is a `///` comment block placed above the `using` statements and the `namespace` declaration.
 
 **Example:**
 
 ```csharp
-/// OrderProcessor.cs validates, prices, and persists orders for the checkout flow.
-/// Each public method corresponds to one stage of the checkout pipeline.
+/// OrderProcessor.cs validates, prices, and persists orders.
 
 using System;
 
@@ -30,12 +29,35 @@ namespace Checkout
 
 ## XML documentation
 
-- All `public` methods and classes **must** have `/// <summary>` XML doc comments.
+- Every method and type **must** have a `/// <summary>` XML doc comment, `public` or not.
+  A member that implements an interface member or overrides a base member has `/// <inheritdoc/>` instead (see below).
+- The summary says WHAT: what goes in, what comes out, what changes and when it fails.
+  It never says HOW, and never names a caller.
 - **Never write `<param>`, `<typeparam>`, `<returns>` or `<exception>` tags** as a list down a member's XML doc.
   The `/// <summary>` alone is the doc;
   when a parameter, the return value or a thrown exception needs a word, the summary's own sentences say it.
 
-**Bad example:**
+**Bad example** — tells the steps, names a helper and a caller, and still does not say which text is valid:
+
+```csharp
+/// <summary>
+/// First cuts the suffix with <see cref="string.Substring(int, int)"/>, then parses the rest and multiplies.
+/// It is called by CheckConfig before the size reaches the mount step.
+/// </summary>
+private static ulong ParseSize(string text) {
+```
+
+**Good example** — tells what may go in, what comes out and when it fails:
+
+```csharp
+/// <summary>
+/// Returns the bytes the text names: a whole number above zero, optionally followed by KiB, MiB, GiB or TiB.
+/// It throws <see cref="FormatException"/> for any other text.
+/// </summary>
+private static ulong ParseSize(string text) {
+```
+
+**Bad example** — a tag list:
 
 ```csharp
 /// <summary>
@@ -52,18 +74,20 @@ public Reservation ReserveStock(string sku, int quantity) {
 
 ```csharp
 /// <summary>
-/// Reserves the given quantity of a SKU against warehouse stock and returns the reservation the checkout later confirms.
+/// Reserves the given quantity of a SKU against warehouse stock and returns the unconfirmed reservation.
 /// It throws <see cref="InvalidOperationException"/> when the warehouse holds less than the quantity.
 /// </summary>
 public Reservation ReserveStock(string sku, int quantity) {
 ```
 
-## Interface implementations — use `<inheritdoc/>`, never duplicate
+## Interface implementations and overrides — use `<inheritdoc/>`, never duplicate
 
-- When a class implements an interface member, **never repeat** the interface's `/// <summary>` on the implementation.
-- **Always write `/// <inheritdoc/>`** on the implementation.
-  This makes the inheritance explicit and signals to future readers (and to Claude) that the doc lives on the interface and no new docstring is needed here.
-- Only write a fresh `/// <summary>` on an implementation when it adds information beyond the interface contract, or when the member has no interface counterpart.
+- When a member implements an interface member or overrides a base member,
+  **never repeat** the inherited `/// <summary>` on it.
+- **Always write `/// <inheritdoc/>`** on the implementation or override.
+  This makes the inheritance explicit and signals to future readers (and to Claude)
+  that the doc lives on the interface or base member, and no new docstring is needed here.
+- Only write a fresh `/// <summary>` on such a member when it adds information beyond the inherited contract.
 
 ## Line-wrap style
 
@@ -74,9 +98,9 @@ See `prose`'s Line-breaks rule for the full rule.
 
 ```csharp
 /// <summary>
-/// Validates the incoming order against the pricing catalog and applies any active
-/// discount codes. It then persists the finalized order, and it returns the
-/// confirmation number the caller displays to the customer.
+/// Stores the order at catalog prices, less any active discount codes, and returns
+/// its confirmation number. An order with an unknown product is not stored, and the
+/// method throws <see cref="ArgumentException"/>.
 /// </summary>
 public string ProcessOrder(Order order) {
 ```
@@ -85,9 +109,9 @@ public string ProcessOrder(Order order) {
 
 ```csharp
 /// <summary>
-/// Validates the incoming order against the pricing catalog and applies any active discount codes.
-/// It then persists the finalized order,
-/// and it returns the confirmation number the caller displays to the customer.
+/// Stores the order at catalog prices, less any active discount codes, and returns its confirmation number.
+/// An order with an unknown product is not stored,
+/// and the method throws <see cref="ArgumentException"/>.
 /// </summary>
 public string ProcessOrder(Order order) {
 ```

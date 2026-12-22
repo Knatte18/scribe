@@ -6,18 +6,17 @@ description: Godoc and inline comment mechanics for Go. Use when writing or revi
 # Go Comments Skill
 
 Go-specific mechanics for comments and documentation.
-See `code-quality`'s Comments section for the underlying rule — a comment is a standalone contract, never in terms of another named symbol — and for whether to write one at all (restraint first).
-This skill assumes that call is already made;
-every example below follows the rule.
+See `code-quality`'s Comments section for what a doc comment holds — WHAT, never HOW.
+It also says when to comment inside a function.
 
 ---
 
 ## File-level and package doc comments
 
-See `code-quality`'s Comments section for the file-header rule and its sole-file exception.
-Go distinguishes the two by whether a blank line separates the comment from `package`:
+Every file has one of the two.
+Go distinguishes them by whether a blank line separates the comment from `package`:
 
-- **File-level comment** (every file, blank line before `package`) — describes this file's role within the package, not the package itself, in one to three lines.
+- **File-level comment** (every file without the package doc, blank line before `package`) — describes this file's role within the package, not the package itself, in one to three lines.
 - **Package doc comment** (exactly one file per package, no blank line before `package`) — starts with `Package <name>`, states what the package is for.
   Use `doc.go` when the package is large;
   otherwise the main file.
@@ -26,7 +25,7 @@ Go distinguishes the two by whether a blank line separates the comment from `pac
 
 ```go
 // handlers_auth.go implements the HTTP handlers for login, logout, and token refresh.
-// Each handler validates the request, delegates to the auth service, and writes a structured JSON response.
+// Every response body is JSON, errors included.
 
 package auth
 ```
@@ -41,38 +40,31 @@ package auth
 
 ---
 
-## Exported symbol doc comments
+## Symbol doc comments
 
-All exported functions, types, methods, variables, and constants get a doc comment.
+Every function, method and type gets a doc comment, exported or not.
+So does every exported constant and variable, alone or through its group's comment (see Constants and variables, below).
 
 - Immediately before the declaration, no blank line between comment and code.
 - Begin with the name of the symbol — Go's required self-reference, not a cross-reference violation.
-- State what the symbol does **and** why it exists — not a restatement of the name.
+- State what goes in, what comes out, what changes and when it fails — not a restatement of the name.
 - Methods: don't repeat the type name — the receiver is already part of the signature ("Delete removes this user," not "User deletes the user").
 - Boolean-returning functions: "reports whether," not "returns true if" ("IsActive reports whether the account is active," not "...returns true if...").
 
-**Bad — leans on another symbol to be readable (the rule this skill exists to catch):**
+**Bad — tells the steps, names a helper and a caller, and still does not say which text is valid:**
 
 ```go
-// GetUser is like ListUsers but for a single ID, and skips the cache LoadSession uses.
-func GetUser(id int) (*User, error) {
+// parseSize first cuts the suffix with strings.CutSuffix, then parses the rest and multiplies.
+// It is called by checkConfig before the size reaches the mount step.
+func parseSize(text string) (uint64, error) {
 ```
 
-**Bad — sufficient on the "what," but padded with irrelevant remarks:**
+**Good — tells what may go in, what comes out and when it fails:**
 
 ```go
-// GetUser retrieves a user by ID from the database.
-// Originally written for the v1 login flow; also see the admin panel's user list for a related view.
-func GetUser(id int) (*User, error) {
-```
-
-**Good — standalone, states what and why, nothing else:**
-
-```go
-// GetUser retrieves a user by ID from the database.
-// It is used during login to load the user's profile and verify credentials.
-// Returns an error if the user does not exist or the database query fails.
-func GetUser(id int) (*User, error) {
+// parseSize answers the bytes text names: a whole number above zero, optionally followed by KiB, MiB, GiB or TiB.
+// It refuses any other text.
+func parseSize(text string) (uint64, error) {
 ```
 
 ---
@@ -122,14 +114,15 @@ const (
 
 ## Interface implementations
 
-Naming the stdlib interface being satisfied is the language-contract exception from `code-quality`'s Comments section — permitted.
-Write a brief acknowledgment when the delegation isn't obvious;
-write a full doc comment only when the implementation adds behavior beyond the interface contract.
+A doc comment may name the standard-library or language interface its method satisfies, such as `io.Writer` or `error`.
+That one line is enough;
+write more only when the implementation adds behavior beyond the interface contract.
+A method that satisfies any other interface says what it does, as every function does, without naming the interface.
 
 **Example:**
 
 ```go
-// Write implements io.Writer by forwarding to the underlying buffer.
+// Write implements io.Writer.
 func (b *Buffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
@@ -145,26 +138,26 @@ See `prose`'s Line-breaks rule for the full rule.
 **Bad — fixed-column wrap, breaking mid-phrase:**
 
 ```go
-// LoadPortfolio reads every position file in dir and validates each one against the
-// schema. It merges the valid files into a single Portfolio, and it returns an error
-// if any file fails validation or two files declare the same position ID.
+// LoadPortfolio returns one Portfolio holding the positions of every position file in
+// dir. A dir without position files gives an empty Portfolio, and an invalid file or a
+// position ID that two files declare gives an error.
 func LoadPortfolio(dir string) (*Portfolio, error) {
 ```
 
 **Good — one sentence per line, breaking at the independent clause:**
 
 ```go
-// LoadPortfolio reads every position file in dir and validates each one against the schema.
-// It merges the valid files into a single Portfolio,
-// and it returns an error if any file fails validation or two files declare the same position ID.
+// LoadPortfolio returns one Portfolio holding the positions of every position file in dir.
+// A dir without position files gives an empty Portfolio,
+// and an invalid file or a position ID that two files declare gives an error.
 func LoadPortfolio(dir string) (*Portfolio, error) {
 ```
 
 ---
 
-## Inline comments — restraint first
+## Comments inside a function
 
-See `code-quality`'s Restraint-first rule — applied to Go below.
+See `code-quality`'s "Comments inside a function" — applied to Go below.
 
 **Good — silent where the code is self-evident, one comment where the ordering constraint isn't:**
 
@@ -190,8 +183,7 @@ func ProcessOrder(order *Order) error {
 ## Error handling
 
 - Wrap with `fmt.Errorf("context: %w", err)` to preserve the error chain so callers can use `errors.Is`/`errors.Unwrap`.
-  Naming `errors.Is`/`error` here is the stdlib-contract exception, not a violation.
-- Comment why you're wrapping, per `code-quality`'s restraint rule — only when it's not self-evident.
+- Comment why you're wrapping only when it's not self-evident.
 
 **Example:**
 
@@ -207,7 +199,7 @@ if err := db.Query(ctx, sql); err != nil {
 
 ## Prohibited patterns
 
-See `code-quality`'s Prohibited list — commented-out code, edit-history comments, mechanical restatement, comparative rationale, end-of-line comments, and padding all apply here unchanged.
+What `code-quality`'s Comments section prohibits applies here unchanged.
 One Go-specific addition:
 
 - **No `/* block comments */` inside function bodies.**

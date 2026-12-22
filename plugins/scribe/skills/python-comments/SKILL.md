@@ -8,17 +8,21 @@ description: Docstring and inline comment rules for Python. Use when writing Pyt
 **Load `scribe:code-quality` first — its Comments section is the language-agnostic base.**
 
 Guidelines for docstrings and comments in Python.
-The goal is **readable code** — a developer should be able to understand what a module does and why, without tracing through the implementation.
+The goal is **readable code** — a developer understands what a module does without tracing the implementation.
 
 ---
 
 ## Module docstrings
 
-- See `scribe:code-quality`'s Comments section for the file-header rule and its sole-file exception; in Python the file header is the module-level docstring.
+- Every module has one: in Python the file header is the module-level docstring.
+  See `scribe:code-quality`'s Comments section for what it holds.
 - Follows the same triple-quote placement as function docstrings (see below): the opening `"""` alone on its own line, text starting on the next line.
 
 ## Function docstrings — Google style
 
+- Every function, method and class has a docstring, private helpers included.
+  A method that overrides a documented base method inherits that docstring,
+  and gets its own only when it adds behavior beyond the base contract.
 - Use **Google-style** docstrings.
 - **Multi-line docstrings start the text on the line after the opening `"""`**, never on the same line:
 
@@ -39,20 +43,35 @@ def foo():
     """
 ```
 
-- Single-line docstrings (rare — only for trivial helpers) keep everything on one line: `"""Return True if x is positive."""`
+- A docstring that says everything in one sentence stays on one line: `"""Return True if x is positive."""`
 - **Never write a one-liner that restates the function name.** `def load_data` does not need `"""Load data."""`.
-  Either write a substantive docstring or omit it.
-- For any non-trivial function, the docstring must be **multi-line** and explain:
-  1. **What** the function does at the domain level — not "processes data" but "stitches together a CBI price index from two sources".
-  2. **What** it returns — describe the structure, columns, or shape of the output.
-- See `scribe:code-quality`'s Comments section ("Restraint first") for when a function's steps need explaining — decompose into named sub-functions instead of narrating in the docstring.
-  Only when that isn't practical does a single inline comment inside the function body remain an accepted exception;
-  it does not go in the docstring.
+  Say what the name leaves open: which data, in what shape, and when loading fails.
+- The docstring says WHAT, as far as the name and signature do not already say so:
+  1. What the function does at the domain level — not "processes data" but "stitches together a CBI price index from two sources".
+  2. What it returns — the structure, columns, or shape of the output.
+  3. What it changes, and which exceptions it raises when.
+- It never says HOW, and never names a caller.
+  When a function's steps need explaining, decompose it into named functions.
 - Include `Args:` when parameters carry domain meaning not obvious from the name (e.g., `std_ratio`, `filter_outliers`, `RSI_stop_date`).
 - Include `Returns:` when the return value is a complex structure (DataFrame with specific columns, tuple, dict).
-- Omit docstrings only on trivial private helpers where the name and signature are self-explanatory.
 
 ### Good vs bad examples
+
+```python
+# BAD — tells the steps, names a helper and a caller, and still does not say which text is valid
+def _parse_size(text: str) -> int:
+    """
+    First cuts the suffix with str.removesuffix, then parses the rest and multiplies.
+    It is called by check_config before the size reaches the mount step.
+    """
+
+# GOOD — tells what may go in, what comes out and when it fails
+def _parse_size(text: str) -> int:
+    """
+    Returns the bytes text names: a whole number above zero, optionally followed by KiB, MiB, GiB or TiB.
+    Raises ValueError for any other text.
+    """
+```
 
 ```python
 # BAD — restates the function name, tells the reader nothing
@@ -64,6 +83,9 @@ def create_CBI_from_SSB_and_RSI(SSB_quarterly, RSI_weekly, RSI_stop_date=None):
     """
     Stitches together a CBI price index from two different price indices,
     preferring SSB_quarterly before RSI_weekly is sufficiently populated and RSI_weekly for the main period.
+
+    Args:
+        RSI_stop_date: last date taken from RSI_weekly; None takes all of it.
 
     Returns: DataFrame with "date" and "price" columns, plus additional information
         on how the index was created, and a "count" column representative of the
@@ -143,13 +165,13 @@ See `prose`'s Line-breaks rule for the full rule.
 ```python
 # BAD — single unbroken line, hides sentence boundaries from diffs and citations
 """
-Loads the raw transaction file and filters out zero-price rows. The result feeds directly into the CBI stitching step, and later steps assume the join has already happened.
+Returns the transactions in the raw file, without the zero-price rows. A row without a sale date is kept, and its "sold_date" is NaT.
 """
 
 # GOOD — one sentence per line, with a clause-boundary break inside the second sentence
 """
-Loads the raw transaction file and filters out zero-price rows.
-The result feeds directly into the CBI stitching step,
-and later steps assume the join has already happened.
+Returns the transactions in the raw file, without the zero-price rows.
+A row without a sale date is kept,
+and its "sold_date" is NaT.
 """
 ```

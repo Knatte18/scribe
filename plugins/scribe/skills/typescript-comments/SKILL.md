@@ -12,6 +12,8 @@ which apply here unchanged.
 
 ## File headers and package docs
 
+Every file has one of the two.
+
 - **File header** — `//` line comments at the very top, above the imports, followed by a blank line.
   It describes this file's role in one to three lines.
   Never a `/** */` block: the compiler attaches a leading doc block to the first declaration below it,
@@ -22,7 +24,7 @@ which apply here unchanged.
   the package doc replaces the file header there.
 
 ```ts
-// session-store.ts persists login sessions in Redis and expires them on logout or timeout.
+// session-store.ts persists login sessions and expires them on logout or timeout.
 
 import { createClient } from "redis";
 ```
@@ -39,9 +41,11 @@ export { login, logout } from "./login.js";
 
 ---
 
-## Exported symbol doc comments
+## Symbol doc comments
 
-Every exported function, class, interface, type alias, enum and constant gets a TSDoc comment.
+Every function, method, class, interface, type alias and enum gets a TSDoc comment, exported or not.
+So does every exported constant.
+A member that inherits its doc already has one (see Interface implementations and overrides, below).
 
 - A `/** */` block immediately before the declaration, with no blank line between comment and code.
   `//` comments never show in an editor's hover and never count as a doc.
@@ -53,6 +57,26 @@ Every exported function, class, interface, type alias, enum and constant gets a 
   A thrown error is not in the signature, so a meaningful one is named in the summary.
 - Methods: don't repeat the class name ("Deletes this user," not "User deletes the user").
 - Boolean-returning functions: "Reports whether," not "Returns true if."
+
+**Bad — tells the steps, names a helper and a caller, and still does not say which text is valid:**
+
+```ts
+/**
+ * First cuts the suffix with `String.slice`, then parses the rest and multiplies.
+ * It is called by `checkConfig` before the size reaches the mount step.
+ */
+function parseSize(text: string): number {
+```
+
+**Good — tells what may go in, what comes out and when it fails:**
+
+```ts
+/**
+ * Returns the bytes `text` names: a whole number above zero, optionally followed by KiB, MiB, GiB or TiB.
+ * It throws `RangeError` for any other text.
+ */
+function parseSize(text: string): number {
+```
 
 **Bad — a tag list that restates the signature:**
 
@@ -70,8 +94,7 @@ export async function getUser(id: number): Promise<User> {
 
 ```ts
 /**
- * Retrieves a user by ID from the database.
- * Login uses it to load the user's profile and verify credentials.
+ * Retrieves the user with the given ID.
  * It rejects with `NotFoundError` when no user has the ID.
  */
 export async function getUser(id: number): Promise<User> {
@@ -113,7 +136,6 @@ That doc comment may name the standard-library or language contract it satisfies
 
 Wrap with `new Error("context", { cause: err })`.
 It keeps the original error on the chain, where a caller or a log can read it.
-Naming `Error` and its `cause` option is the stdlib-contract exception.
 
 ```ts
 throw new Error(`load user profile ${id}`, { cause: err });
