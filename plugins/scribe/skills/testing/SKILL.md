@@ -46,6 +46,7 @@ A project's own `CLAUDE.md` wins over any rule here, such as a cap on the number
 ## Assertions
 
 - Assert the exact value, shape or side effect: `result == "valid"`.
+- For an error, check its type and the part a caller acts on, such as the line number, never the whole message.
 - Take the expected value from a literal, a worked example or the spec.
   Never compute it with the code under test or the same formula: such a test always passes.
 
@@ -58,8 +59,9 @@ A project's own `CLAUDE.md` wins over any rule here, such as a cap on the number
   Poll with a deadline only when there is no signal, and never sleep for a fixed time.
 - Let every test pass alone, in any order and beside the others.
   When a test changes state the whole process shares, restore it and don't run the test in parallel.
-- Remove every file, socket and process the test made.
-  Put temporary files in the test framework's own temporary directory.
+- Put temporary files in the test framework's own temporary directory, and leave its removal to the framework.
+  When it has none, make a new one under the system's and remove it.
+- Remove every other file, socket and process the test made.
 
 ## Fakes
 

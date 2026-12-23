@@ -1,4 +1,4 @@
-/// Stock.cs loads the stock of a warehouse from a text file and reserves products from it.
+// Stock.cs loads the stock of a warehouse from a text file and reserves products from it.
 
 using System.Globalization;
 using Microsoft.Extensions.Logging;

@@ -12,37 +12,37 @@ For long work in one repository, use a local clone instead.
 
 ## Before you start
 
-- Resolve the scripts' directory before you start a subagent, which does not have `${CLAUDE_SKILL_DIR}`:
-  `SCRIPTS="$(cd "${CLAUDE_SKILL_DIR}/../../scripts" && pwd)"`
+- Print the scripts' directory before you start a subagent, which does not have `${CLAUDE_SKILL_DIR}`:
+  `(cd "${CLAUDE_SKILL_DIR}/../../scripts" && pwd)`
+  Write it out in place of `<scripts>` below: the shell keeps no variables between calls.
 - Before you read many files, load `prowler:distill-subagent` and follow its rules.
 
 ## Choose the script
 
 - To find a term, a symbol or a dependency, in one repository or many: search.
 - To learn how a repository is laid out: list the tree, then read the files that matter.
-- When the request fits both, search: it costs one request and shows where the term is.
+- When the request fits both, search: it shows where the term is.
 
 ## Search
 
-`bash "$SCRIPTS/github-code-search.sh" <query> <owner/repo> [<owner/repo>...]`
+`bash "<scripts>/github-code-search.sh" <query> <owner/repo> [<owner/repo>...]`
 
 - Each line of output is `<owner>/<repo>`, the path and a snippet, separated by tabs.
   The snippet may be empty.
 - Give at most 10 repositories in one call: GitHub allows 10 code searches a minute.
 - Write no `repo:` in the query; the script adds it.
-- When there are more hits than the output holds, a note on stderr gives the total.
 
 ## List the tree
 
-- The whole repository, or everything under one path: `bash "$SCRIPTS/github-tree.sh" <owner/repo> [path]`
-- One directory, without its subdirectories: `bash "$SCRIPTS/github-tree.sh" --children <owner/repo> [path]`
+- The whole repository, or everything under one path: `bash "<scripts>/github-tree.sh" <owner/repo> [path]`
+- One directory, without its subdirectories: `bash "<scripts>/github-tree.sh" --children <owner/repo> [path]`
   A directory ends in a slash.
 - The script fails when the list passes 1000 entries.
-  Give a path, use `--children`, or raise the limit with `--max-entries N`.
+  Give a path, use `--children`, or raise the limit with `--max-entries N`, written before the repository's name.
 
 ## Read a file
 
-`bash "$SCRIPTS/github-read.sh" <owner/repo> <path>` prints one file from the default branch.
+`bash "<scripts>/github-read.sh" <owner/repo> <path>` prints one file from the default branch.
 
 ## Check the exit code
 

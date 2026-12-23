@@ -9,9 +9,10 @@ Load `testing` first.
 
 ## Layout
 
-- Use the standard `testing` package, with no assertion library.
+- Use the standard `testing` package, and an assertion library only when the project already uses one.
 - Put tests in `<name>_test.go` beside the code, in the external package `foo_test`.
-  Use `export_test.go` only to let a test shorten an internal wait.
+  Use `export_test.go` only to let a test shorten an internal wait kept in a struct field, never in a package variable:
+  it is compiled only with the tests, so the package itself exports nothing more.
 - Put fixture files in `testdata/`.
 
 ## Table tests
@@ -19,7 +20,7 @@ Load `testing` first.
 Write cases that share setup and check as one table:
 
 ```go
-func TestAdd(t *testing.T) {
+func TestAddSumsNumbersOfEitherSign(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string

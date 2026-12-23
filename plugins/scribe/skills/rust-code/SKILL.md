@@ -23,8 +23,7 @@ use std::collections::HashMap;
 - Write the docstring in `///` lines right above the item, and above its attributes, such as `#[derive(Debug)]`.
 - Write sentences, with no `# Arguments`, `# Returns`, `# Errors` or `# Panics` section.
 - Give an `unsafe fn` a `# Safety` section that says what the caller must make sure of.
-- Give a field or an enum variant its own comment only when its name and type do not explain it.
-- On a method that implements a trait, write nothing: the documentation shows the trait's.
+- On a method that implements a trait, write nothing unless it adds behavior: the documentation shows the trait's.
 
 ```rust
 /// Returns the bytes `text` names: a whole number above zero, optionally followed by KiB, MiB, GiB or TiB.
@@ -35,7 +34,6 @@ fn parse_size(text: &str) -> Result<u64, SizeError> {
 
 ## Errors
 
-- Pass an error on with `?`.
 - When you wrap an error, keep the original as its `source()`, with the error crate the project already uses:
   `#[source]` or `#[from]` in `thiserror`, `.context("load user profile")` in `anyhow`.
 - Never call `unwrap` or `expect` on outside data.
@@ -56,4 +54,3 @@ fn parse_size(text: &str) -> Result<u64, SizeError> {
 - Lint with `cargo clippy --all-targets`: without the flag, the tests are not checked.
 - Test with `cargo test`, without `--all-targets`: that flag leaves out the examples in the docs.
 - Add `--locked` when `Cargo.lock` is committed, unless the task changes the dependencies.
-  Never add a dependency or change the lockfile to make a check run.

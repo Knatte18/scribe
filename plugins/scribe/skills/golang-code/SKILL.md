@@ -29,7 +29,6 @@ package auth
 - Leave the type's name out of a method's comment: the receiver shows it.
 - For a type, say what its zero value means, and whether it is safe for concurrent use, when a reader needs to know.
 - When a method satisfies a standard-library interface, `// Write implements io.Writer.` is enough.
-- Give a group of constants or variables one comment, and an item its own only when its name does not explain it.
 
 ```go
 // parseSize returns the bytes text names: a whole number above zero, optionally followed by KiB, MiB, GiB or TiB.

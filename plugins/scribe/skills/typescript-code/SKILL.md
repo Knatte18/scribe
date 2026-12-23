@@ -25,9 +25,7 @@ import { createClient } from "redis";
 
 - Write the docstring in a `/** */` block right above the declaration: an editor shows no other kind.
 - Write no `@param`, `@returns` or `@throws` tags, and no types: the signature has them.
-- Give a property or a member of a group its own comment only when its name and type do not explain it,
-  such as "`end` is never before `start`".
-- On a member that implements an interface member or overrides a base member, write nothing:
+- On a member that implements an interface member or overrides a base member, write nothing unless it adds behavior:
   the editor shows the inherited doc.
 
 ```ts
@@ -63,4 +61,3 @@ export const Status = {
 
 - Run tools with the package manager the lockfile names: npm, pnpm, yarn or bun.
   Use the project's own script when `package.json` has one.
-- Never add a dependency or change the lockfile to make a check run.

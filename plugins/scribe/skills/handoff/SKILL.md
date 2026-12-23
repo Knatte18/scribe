@@ -21,6 +21,8 @@ Any other argument says what the next session will work on: fit the document to 
 
 ## When the file already exists
 
-1. Write the whole new document from the conversation and the state of the repository, before you open the old file.
-   A draft made from the old file copies its structure and its mistakes.
-2. Read the old file once, and add each fact that is still true and still open.
+1. Write the whole new document to a new file beside the old one, before you open the old one.
+   Write it from the conversation and the state of the repository:
+   a draft made from the old file copies its structure and its mistakes.
+2. Read the old file once, and add each fact that is still true and still open to the new one.
+3. Move the new file over the old one.

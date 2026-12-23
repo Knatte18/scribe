@@ -9,10 +9,10 @@ Load `code-quality` first.
 
 ## File headers
 
-Put the header in `///` lines above the `using` statements.
+Put the header in `//` lines above the `using` statements.
 
 ```csharp
-/// OrderProcessor.cs validates, prices and stores orders.
+// OrderProcessor.cs validates, prices and stores orders.
 
 using System;
 ```

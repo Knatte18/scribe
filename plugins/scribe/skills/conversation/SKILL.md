@@ -35,7 +35,7 @@ Load `prose` first.
 
 - Put drafts, debug output and other throwaway files in `.scratch/` under the current working directory.
   Never put them in a system temporary directory such as `/tmp/`: it triggers permission prompts.
-  A test may use its framework's own temporary directory, such as Go's `t.TempDir()`.
+  A test's temporary files are the exception: `testing` says where they go.
 - Leave files that a project's own tool manages, such as status and plan files, where the tool keeps them.
 - Change files only with `Edit` or `Write`, never with `sed`, `awk`, `perl` or a script of your own.
   This holds for bulk changes too: a script does not show what it changed.

@@ -35,7 +35,6 @@ fn adds_numbers_of_either_sign() {
 
 ## Assertions
 
-- Compare values with `assert_eq!`, so that a failure shows both.
 - Check which error came with `assert!(matches!(result, Err(LoadError::Malformed { line: 3 })))`.
 - Compare floats within a tolerance, such as `(got - want).abs() < 1e-9`.
 - For setup that can fail, let the test return a `Result` and use `?`.
@@ -45,7 +44,8 @@ fn adds_numbers_of_either_sign() {
 - Tests in one file run at the same time in one process, and share its environment variables and working directory.
   Pass such values in as parameters instead of changing them.
 - Put temporary files in `tempfile::tempdir()` when the project has the `tempfile` crate.
-  Otherwise make a directory named after the test under `env!("CARGO_TARGET_TMPDIR")`.
+  Otherwise use a directory named after the test under `env!("CARGO_TARGET_TMPDIR")`:
+  delete what an earlier run left there, make it anew, and remove it at the end.
   Cargo sets that path only for the tests in `tests/`.
 
 ## Time

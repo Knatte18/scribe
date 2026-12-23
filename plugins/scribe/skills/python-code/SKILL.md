@@ -10,8 +10,8 @@ Load `code-quality` first.
 ## Docstrings
 
 - The module docstring is the file header.
-- Put a docstring of one sentence on one line.
-  In a longer one, start the text on the line after the opening `"""`.
+- Put a docstring of one sentence on one line when it fits there.
+  In any other, start the text on the line after the opening `"""`.
 - Say what the type hints do not show, such as the columns of a DataFrame or the keys of a dict.
 - In a class docstring, list the instance variables whose names do not explain them, under `Instance variables:`.
 
@@ -41,7 +41,6 @@ class GaleWarning:
 ## Imports
 
 - Write three groups with a blank line between: the standard library, external packages, the project's own modules.
-- Write no wildcard imports.
 
 ## Logging and errors
 

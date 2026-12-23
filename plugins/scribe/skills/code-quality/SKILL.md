@@ -66,9 +66,11 @@ Name, signature and docstring together tell the reader everything needed to use 
 
 - Every function, type and file has one, exported or not, and so does every exported constant.
   A group of constants may share one.
-- A test function has none: its name says what is expected.
+- Give a field, a property or a member of a group its own only when its name and type do not explain it,
+  such as "`end` is never before `start`".
+- A test function or test class has none: its name is enough.
 - A member that inherits a docstring from an interface or a base has none of its own, unless it adds behavior.
-- Start with a verb in the third person, such as "Returns" or "Loads".
+- Start a function's docstring with a verb in the third person, such as "Returns" or "Loads".
   For a yes-or-no result, write "Reports whether …".
 - Say what goes in, what comes out and what changes, as far as the name and signature do not.
   Write it in sentences, never as a list of parameters, results or errors.
@@ -80,7 +82,8 @@ Name, signature and docstring together tell the reader everything needed to use 
 - Never say how the code works: no steps, no helpers.
   If the body can be rewritten with the same behavior and the docstring still holds, it is right.
 - Name no other symbol, package, tool or process.
-  Allowed: the symbol itself, its signature, a type's members, and a standard-library or language contract it satisfies.
+  Allowed: the symbol itself, its signature, a type's members, a standard-library constant,
+  and a standard-library or language contract it satisfies.
 - When a docstring passes 10 lines, cut every line that says how.
   If it is still that long, split the function.
 - When you change a function whose docstring breaks these rules, rewrite the docstring.
@@ -100,6 +103,7 @@ Name, signature and docstring together tell the reader everything needed to use 
 - Leave out history, measurements, rejected alternatives, and the current task, ticket or requester.
 - Delete commented-out code.
 - When you suppress a compiler or lint warning, name the rule and the reason, for one line only.
+  Put the suppression where the tool reads it, also at the end of the line, such as `# noqa: BLE001`.
 
 ## Logging
 
@@ -112,3 +116,4 @@ Name, signature and docstring together tell the reader everything needed to use 
   If the fix goes beyond the task, stop and report it.
 - Never pipe these commands to `grep`, `head` or `tail`: the pipe hides a failure.
 - If a tool is missing, say which step you left out.
+  Never add a dependency or change the lockfile to make a check run.

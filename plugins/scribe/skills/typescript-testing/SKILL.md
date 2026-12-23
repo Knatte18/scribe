@@ -9,7 +9,9 @@ Load `testing` first.
 
 ## Layout
 
-- Use vitest, and run it with `vitest run`: plain `vitest` can keep running and never exit.
+- Use vitest, unless the project has another test framework. The rules here are for vitest.
+- Run it with `vitest run`, also when the project's test script starts plain `vitest`:
+  the plain form can keep running and never exit.
 - Import `describe`, `it`, `expect` and `vi` from `"vitest"`, unless the project's config sets `globals: true`.
 - Put tests in `<name>.test.ts` beside the module, unless the config says otherwise.
 - Write one `describe` per unit, named after it.

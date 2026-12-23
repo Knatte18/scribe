@@ -9,7 +9,7 @@ Load `testing` first.
 
 ## Layout
 
-- Use pytest, with plain `assert` and test functions.
+- Use pytest, with plain `assert` and test functions, unless the project has another test framework.
   Write a test class only to share fixtures.
 - Mirror the source tree under `tests/`: `src/foo/bar.py` is tested in `tests/foo/test_bar.py`.
 - Share setup through `@pytest.fixture`, and look in `conftest.py` for an existing fixture first.
