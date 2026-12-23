@@ -1,21 +1,19 @@
-// main.go wires the production fetcher and is the binary's entrypoint: it parses the URL arguments,
-// runs the fetch cascade for each, joins the results, writes them to a scratch output file, and
-// prints that file's path — the single line of stdout the invoking skill wrapper captures.
-
+// Package main is a command that fetches web pages, also those a plain request cannot read, as markdown.
+// It takes one or more URLs, writes all the results to one file under .scratch in the working directory,
+// and prints the path of that file as its only line on stdout.
 package main
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 )
 
-// resultJoiner separates each URL's fetched content in the combined output.
+// resultJoiner separates the pages in the output file.
 const resultJoiner = "\n\n---\n\n"
 
-// newFetcher wires real implementations: httpClient.Do, fetchWithBrowser,
-// and defaultAdapters(). It is the only place production code constructs a
-// fetcher.
+// newFetcher returns a fetcher that uses the real network, a local Chrome and every site adapter.
 func newFetcher() fetcher {
 	return fetcher{
 		do:       httpClient.Do,
@@ -24,36 +22,26 @@ func newFetcher() fetcher {
 	}
 }
 
-// runAll fetches every URL via f and joins results with resultJoiner,
-// preserving input order. Per-URL failures are captured inline, so one bad
-// URL never drops siblings' results.
-func runAll(ctx context.Context, f fetcher, urls []string) string {
+// fetchPages returns the content of every URL as one markdown text, in the order of urls.
+// A page that could not be fetched has the reason in its place.
+func fetchPages(ctx context.Context, f fetcher, urls []string) string {
 	results := make([]string, len(urls))
 
 	done := make(chan struct{})
-	for i, u := range urls {
-		go func(i int, u string) {
-			results[i] = fetchPage(ctx, f, u)
+	for i, url := range urls {
+		go func() {
+			results[i] = fetchPage(ctx, f, url)
 			done <- struct{}{}
-		}(i, u)
+		}()
 	}
 	for range urls {
 		<-done
 	}
 
-	joined := ""
-	for i, r := range results {
-		if i > 0 {
-			joined += resultJoiner
-		}
-		joined += r
-	}
-	return joined
+	return strings.Join(results, resultJoiner)
 }
 
-// main is the binary's entrypoint. Reads URLs from command line, runs fetch
-// cascade, and writes combined markdown to a scratch file. Prints the file's
-// absolute path to stdout.
+// main fetches the URLs given as arguments and prints the path of the file that holds their content.
 func main() {
 	urls := os.Args[1:]
 	if len(urls) == 0 {
@@ -61,9 +49,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	joined := runAll(context.Background(), newFetcher(), urls)
+	content := fetchPages(context.Background(), newFetcher(), urls)
 
-	path, err := writeOutput(urls[0], joined)
+	path, err := writeOutput(urls[0], content)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "prowler: failed to write output file: "+err.Error())
 		os.Exit(1)

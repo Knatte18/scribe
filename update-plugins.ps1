@@ -1,10 +1,9 @@
-# Put the current scribe source into use on this machine: mirror each plugin in this repo into the
-# Claude Code plugin cache directory it is installed in, regardless of version.
-# `claude plugin update` is version-gated and skips an unchanged version, so it cannot deploy an
-# in-place edit; this can. Install a plugin once first
-# (`claude plugin marketplace add Knatte18/scribe`, `claude plugin install scribe@scribe`).
-# Windows twin of update-plugins.sh.
+# update-plugins.ps1 puts this repository's plugins into use on this machine.
+# It mirrors each one into the cache directory Claude Code installed it in, and skips a plugin that is not installed.
+# It runs from any directory.
 $ErrorActionPreference = 'Stop'
+
+# A change here belongs in update-plugins.sh too.
 
 $repoRoot = $PSScriptRoot
 $manifest = Get-Content (Join-Path $repoRoot '.claude-plugin/marketplace.json') -Raw | ConvertFrom-Json
@@ -22,8 +21,9 @@ foreach ($plugin in $manifest.plugins) {
         continue
     }
 
-    # /MIR mirrors, deleting anything in the target the source no longer has.
+    # `claude plugin update` skips a plugin whose version is unchanged.
     robocopy $sourceDir $target /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    # robocopy uses the exit codes below 8 for success.
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $key (exit $LASTEXITCODE)" }
     Write-Host "Synced: $key -> $target"
 }

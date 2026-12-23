@@ -1,6 +1,4 @@
-// browser.go drives a headless Chrome instance via chromedp as the fetch cascade's last-resort
-// fallback, for pages whose content only exists after client-side JavaScript runs (which no static
-// HTTP fetch can ever see).
+// browser.go fetches pages through headless Chrome, for content that exists only after client-side JavaScript has run.
 
 package main
 
@@ -16,28 +14,18 @@ import (
 	readability "github.com/go-shiori/go-readability"
 )
 
-// browserOverallTimeout bounds the whole headless-browser fallback attempt
-// (allocator startup, navigation, render settle, and HTML capture) so one
-// hung page can never stall a multi-URL run indefinitely.
-const browserOverallTimeout = 60 * time.Second
+// Time limits for one page rendered in headless Chrome.
+const (
+	// browserOverallTimeout is an outer limit on one render; the shorter limit below ends a slow render first.
+	browserOverallTimeout = 60 * time.Second
+	// browserNavigationTimeout covers Chrome's startup, the navigation, the settle delay and reading the HTML.
+	browserNavigationTimeout = 30 * time.Second
+	// renderSettleDelay is the time a loaded page gets to render its dynamic content.
+	renderSettleDelay = 2 * time.Second
+)
 
-// browserNavigationTimeout bounds Navigate specifically, distinct from the
-// overall timeout, so a slow-loading page fails fast without waiting to
-// exhaust the entire overall budget on navigation alone.
-const browserNavigationTimeout = 30 * time.Second
-
-// renderSettleDelay is a fixed pause inserted after the page reports
-// "ready" (body present) and before capturing HTML. chromedp has no
-// built-in equivalent to Puppeteer's networkidle0 wait condition — Navigate
-// itself only waits for the browser's `load` event, which fires before
-// client-side JS has had a chance to render dynamic content. This sleep is
-// a deliberate, if imperfect, parity substitute: exactly the JS-rendered
-// content this fallback exists to capture needs a moment to run.
-const renderSettleDelay = 2 * time.Second
-
-// fetchWithBrowser renders url in headless Chrome and extracts readable
-// content, for pages a static fetch cannot see. It reports ok=false when no
-// usable content could be produced, including when no Chrome is available.
+// fetchWithBrowser returns the readable content of url as markdown, after its JavaScript has run.
+// ok is false when there is no usable content, also when no Chrome is installed.
 func fetchWithBrowser(ctx context.Context, url string) (out string, ok bool) {
 	chromePath := findChromeExecutable()
 	if chromePath == "" {
@@ -46,7 +34,29 @@ func fetchWithBrowser(ctx context.Context, url string) (out string, ok bool) {
 	}
 	fmt.Fprintln(os.Stderr, "prowler: falling back to headless Chrome for "+url)
 
-	allocOpts := append(
+	renderedHTML, err := renderInChrome(ctx, chromePath, url)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "prowler: headless Chrome fetch failed for "+url+": "+err.Error())
+		return "", false
+	}
+
+	// Without a parsed URL, relative links stay relative and the text is the same.
+	parsedURL, _ := nurl.Parse(url)
+	article, err := readability.FromReader(strings.NewReader(renderedHTML), parsedURL)
+	if err == nil && article.TextContent != "" {
+		return articleResult(url, article.Title, article.TextContent), true
+	}
+
+	if bodyText := stripToBodyText(renderedHTML); len(bodyText) > minUsableTextLength {
+		return untitledResult(url, bodyText), true
+	}
+
+	return "", false
+}
+
+// renderInChrome returns the HTML of url as the Chrome executable at chromePath renders it.
+func renderInChrome(ctx context.Context, chromePath, url string) (string, error) {
+	allocatorOptions := append(
 		append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...),
 		chromedp.ExecPath(chromePath),
 		chromedp.Flag("headless", true),
@@ -58,43 +68,23 @@ func fetchWithBrowser(ctx context.Context, url string) (out string, ok bool) {
 	overallCtx, overallCancel := context.WithTimeout(ctx, browserOverallTimeout)
 	defer overallCancel()
 
-	allocCtx, allocCancel := chromedp.NewExecAllocator(overallCtx, allocOpts...)
-	defer allocCancel()
+	allocatorCtx, allocatorCancel := chromedp.NewExecAllocator(overallCtx, allocatorOptions...)
+	defer allocatorCancel()
 
-	browserCtx, browserCancel := chromedp.NewContext(allocCtx)
+	browserCtx, browserCancel := chromedp.NewContext(allocatorCtx)
 	defer browserCancel()
 
-	navCtx, navCancel := context.WithTimeout(browserCtx, browserNavigationTimeout)
-	defer navCancel()
+	navigationCtx, navigationCancel := context.WithTimeout(browserCtx, browserNavigationTimeout)
+	defer navigationCancel()
 
 	var renderedHTML string
-	err := chromedp.Run(navCtx,
+	err := chromedp.Run(navigationCtx,
 		chromedp.Navigate(url),
-		// Navigate returns at the browser's load event, before client-side
-		// JS has necessarily finished rendering — wait for the body to
-		// exist, then give in-flight rendering a moment to settle before
-		// capturing HTML.
 		chromedp.WaitReady("body", chromedp.ByQuery),
+		// Navigate returns at the browser's load event, before client-side JavaScript has rendered,
+		// and chromedp has no wait for an idle network.
 		chromedp.Sleep(renderSettleDelay),
 		chromedp.OuterHTML("html", &renderedHTML, chromedp.ByQuery),
 	)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "prowler: headless Chrome fetch failed for "+url+": "+err.Error())
-		return "", false
-	}
-
-	// A parse failure here just means relative links in the rendered content
-	// won't be resolved to absolute URLs; extraction still proceeds with a
-	// nil pageURL rather than aborting the whole fallback over it.
-	parsedURL, _ := nurl.Parse(url)
-	article, readabilityErr := readability.FromReader(strings.NewReader(renderedHTML), parsedURL)
-	if readabilityErr == nil && article.TextContent != "" {
-		return "# " + article.Title + "\n\nSource: " + url + "\n\n" + article.TextContent, true
-	}
-
-	if bodyText := stripToBodyText(renderedHTML); len(bodyText) > minUsableTextLen {
-		return "# " + url + "\n\n" + bodyText, true
-	}
-
-	return "", false
+	return renderedHTML, err
 }

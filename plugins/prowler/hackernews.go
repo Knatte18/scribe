@@ -1,7 +1,5 @@
-// hackernews.go implements the Hacker News site adapter: it fetches a discussion thread's clean,
-// structured JSON from the community-run Algolia API (https://hn.algolia.com/api/v1/items/{id})
-// rather than scraping HN's own server-rendered HTML, giving a second adapter strategy distinct
-// from Reddit's structured-source approach (OAuth JSON or `.rss` Atom feeds).
+// hackernews.go implements the site adapter for Hacker News.
+// It reads discussions as JSON from the Algolia API at https://hn.algolia.com/api.
 
 package main
 
@@ -16,36 +14,31 @@ import (
 	"strings"
 )
 
-// hackerNewsItemAPIBase is the Algolia HN API endpoint an item id is
-// appended to, e.g. "https://hn.algolia.com/api/v1/items/12345".
+// hackerNewsItemAPIBase is the address that an item id is appended to.
 const hackerNewsItemAPIBase = "https://hn.algolia.com/api/v1/items/"
 
-// hackerNewsItem models fields needed from Algolia HN API item responses.
-// Children is the nested comment tree (only top level rendered here).
+// hackerNewsItem is a story or a comment as the Algolia API returns it.
 type hackerNewsItem struct {
-	Title    string           `json:"title"`
-	Points   int              `json:"points"`
-	Author   string           `json:"author"`
-	URL      string           `json:"url"`
+	Title  string `json:"title"`
+	Points int    `json:"points"`
+	Author string `json:"author"`
+	URL    string `json:"url"`
+	// Text is HTML.
 	Text     string           `json:"text"`
 	Children []hackerNewsItem `json:"children"`
 }
 
-// hackerNewsAdapter is the siteAdapter for Hacker News: it matches
-// individual item ("story") pages and formats them via the Algolia API.
+// hackerNewsAdapter is the site adapter for Hacker News discussions.
 type hackerNewsAdapter struct{}
 
-// Matches reports whether url is a Hacker News item page (news.ycombinator.com/item?id=N, any
-// scheme or optional "www."
-// prefix).
+// Matches reports whether rawURL is a Hacker News item page, such as https://news.ycombinator.com/item?id=1.
 func (hackerNewsAdapter) Matches(rawURL string) bool {
 	_, ok := hackerNewsItemID(rawURL)
 	return ok
 }
 
-// Fetch retrieves the Algolia API representation and formats it into markdown.
-// Reports handled=false if the id can't be extracted, request fails, response is
-// non-2xx/unparseable, or the item has neither title nor text.
+// Fetch returns the discussion at rawURL as markdown.
+// handled is false when the discussion could not be read or is empty.
 func (hackerNewsAdapter) Fetch(ctx context.Context, f fetcher, rawURL string) (out string, handled bool) {
 	id, ok := hackerNewsItemID(rawURL)
 	if !ok {
@@ -56,8 +49,6 @@ func (hackerNewsAdapter) Fetch(ctx context.Context, f fetcher, rawURL string) (o
 	if err != nil {
 		return "", false
 	}
-	// No special User-Agent: the Algolia API is a public, unauthenticated
-	// endpoint with no bot-detection to work around, unlike Reddit's HTML.
 
 	resp, err := f.do(req)
 	if err != nil {
@@ -79,9 +70,7 @@ func (hackerNewsAdapter) Fetch(ctx context.Context, f fetcher, rawURL string) (o
 		return "", false
 	}
 
-	// A well-formed but empty item (e.g. a deleted/dangling id) has nothing
-	// worth showing; let the caller fall through instead of returning a
-	// near-blank result.
+	// The API answers for a deleted item with an item that has neither.
 	if item.Title == "" && item.Text == "" {
 		return "", false
 	}
@@ -89,8 +78,7 @@ func (hackerNewsAdapter) Fetch(ctx context.Context, f fetcher, rawURL string) (o
 	return formatHackerNewsItem(item), true
 }
 
-// hackerNewsItemID extracts the numeric item id from a Hacker News item URL
-// (news.ycombinator.com/item?id=N). Reports false for other HN URLs or non-HN URLs.
+// hackerNewsItemID returns the item id in rawURL, and reports whether rawURL is a Hacker News item page.
 func hackerNewsItemID(rawURL string) (id string, ok bool) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
@@ -103,31 +91,26 @@ func hackerNewsItemID(rawURL string) (id string, ok bool) {
 		return "", false
 	}
 
-	idParam := parsed.Query().Get("id")
-	if idParam == "" {
+	id = parsed.Query().Get("id")
+	// Algolia keys its items by Hacker News's own ids, which are numbers.
+	if _, err := strconv.Atoi(id); err != nil {
 		return "", false
 	}
-	// Algolia items are keyed by the same numeric id HN itself uses, so a
-	// non-numeric id can never resolve to a real item.
-	if _, err := strconv.Atoi(idParam); err != nil {
-		return "", false
-	}
-	return idParam, true
+	return id, true
 }
 
-// formatHackerNewsItem renders a Hacker News item into markdown with title,
-// source/points/author line, post text or link, and top-level comments.
+// formatHackerNewsItem returns item as markdown: its title, points and author, its text or link,
+// and its top-level comments up to the display limit.
 func formatHackerNewsItem(item hackerNewsItem) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n", item.Title)
-	fmt.Fprintf(&b, "HN | %d points | by %s\n\n", item.Points, item.Author)
+	var markdown strings.Builder
+	fmt.Fprintf(&markdown, "# %s\n\n", item.Title)
+	fmt.Fprintf(&markdown, "HN | %d points | by %s\n\n", item.Points, item.Author)
 
 	if item.Text != "" {
-		// Algolia's text field is server-supplied HTML, not plain text.
-		b.WriteString(htmlToText(item.Text))
-		b.WriteString("\n\n")
+		markdown.WriteString(htmlToText(item.Text))
+		markdown.WriteString("\n\n")
 	} else {
-		fmt.Fprintf(&b, "Link: %s\n\n", item.URL)
+		fmt.Fprintf(&markdown, "Link: %s\n\n", item.URL)
 	}
 
 	topComments := item.Children
@@ -136,11 +119,11 @@ func formatHackerNewsItem(item hackerNewsItem) string {
 	}
 
 	if len(topComments) > 0 {
-		b.WriteString("## Top Comments\n\n")
-		for _, c := range topComments {
-			fmt.Fprintf(&b, "**%s**:\n%s\n\n", c.Author, htmlToText(c.Text))
+		markdown.WriteString("## Top Comments\n\n")
+		for _, comment := range topComments {
+			fmt.Fprintf(&markdown, "**%s**:\n%s\n\n", comment.Author, htmlToText(comment.Text))
 		}
 	}
 
-	return strings.TrimRight(b.String(), "\n")
+	return strings.TrimRight(markdown.String(), "\n")
 }

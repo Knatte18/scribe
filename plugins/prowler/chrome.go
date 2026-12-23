@@ -1,14 +1,10 @@
-// chrome.go locates a Chrome/Chromium executable on the host so the browser fallback (browser.go)
-// knows what binary to launch.
-// Discovery never shells out — it only checks the filesystem, so it stays fast and side-effect free
-// even when no browser fallback ends up being used.
+// chrome.go locates a Chrome or Chromium executable on this machine.
 
 package main
 
 import "os"
 
-// chromeCandidates lists well-known Chrome install locations, in order after
-// CHROME_PATH. The order mirrors weblens' candidate list for consistency.
+// chromeCandidates lists well-known install locations, in the order they are tried.
 var chromeCandidates = []string{
 	"C:/Program Files/Google/Chrome/Application/chrome.exe",
 	"C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
@@ -17,14 +13,11 @@ var chromeCandidates = []string{
 	"/usr/bin/chromium-browser",
 }
 
-// findChromeExecutable locates a Chrome/Chromium binary to drive the
-// headless-browser fallback, checking CHROME_PATH first then well-known
-// install locations. Returns empty string if none exist.
+// findChromeExecutable returns the path of a Chrome or Chromium executable, or an empty string when there is none.
+// A path in the CHROME_PATH environment variable wins over the well-known locations when it exists.
 func findChromeExecutable() string {
-	if envPath := os.Getenv("CHROME_PATH"); envPath != "" {
-		if pathExists(envPath) {
-			return envPath
-		}
+	if configuredPath := os.Getenv("CHROME_PATH"); pathExists(configuredPath) {
+		return configuredPath
 	}
 
 	for _, candidate := range chromeCandidates {

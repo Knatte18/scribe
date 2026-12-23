@@ -1,7 +1,5 @@
-// redditformat.go holds the tier-neutral thread representation and the single markdown renderer
-// both Reddit tiers share, so the two tiers match by construction rather than by convention. It also
-// maps the OAuth API's decoded listings onto that representation; a future RSS tier maps its own
-// source onto the same representation and calls the same renderer.
+// redditformat.go defines a Reddit thread independent of where it was read, and renders it as markdown.
+// It also builds such a thread from the OAuth API's listings.
 
 package main
 
@@ -10,121 +8,97 @@ import (
 	"strings"
 )
 
-// redditPost is the tier-neutral representation of one Reddit thread: a post and its top-level
-// comments, in a shape formatRedditThread can render regardless of which tier produced it.
+// redditPost is one Reddit thread: a post and its comments.
 type redditPost struct {
-	// Title is the post's title, rendered as the document's H1.
 	Title string
-	// Subreddit is the bare subreddit name, with no "r/" prefix.
+	// Subreddit has no "r/" prefix.
 	Subreddit string
-	// Author is the post's bare username, with no "u/" prefix.
+	// Author has no "u/" prefix.
 	Author string
-	// Score is the post's score. It is a pointer so the renderer can tell "zero points" (a
-	// non-nil Score pointing at 0) apart from "this source has no scores" (a nil Score) --
-	// a tier that cannot report scores must leave this nil rather than fabricate a zero.
+	// Score is nil when the source does not report scores.
 	Score *int
-	// Selftext is the post's self-text body, rendered in place of a Link line when non-empty.
+	// Selftext is the post's own text, empty for a link post.
 	Selftext string
-	// URL is the post's link-post target, rendered as a Link line only when Selftext is empty.
+	// URL is where a link post points.
 	URL string
-	// Flat states that this source cannot express reply structure, so the renderer must use
-	// the "## Comments" heading instead of "## Top Comments" and every redditComment in
-	// Comments has an empty Replies. Each tier sets this explicitly; it is never inferred from
-	// the comments themselves.
-	Flat bool
-	// Comments holds the post's top-level comments, most-relevant (or tier-equivalent) first.
+	// Flat means the source does not tell which comment a comment replies to.
+	// Comments then holds replies too, and none of them has Replies.
+	Flat     bool
 	Comments []redditComment
 }
 
-// redditComment is the tier-neutral representation of one Reddit comment, including at most one
-// level of replies -- only one level of Replies is ever rendered, regardless of how deep the
-// source thread actually nests.
+// redditComment is one Reddit comment with its direct replies.
 type redditComment struct {
-	// Author is the comment's bare username, with no "u/" prefix.
+	// Author has no "u/" prefix.
 	Author string
-	// Score is the comment's score, nil when the source tier cannot report one -- see
-	// redditPost.Score for why this is a pointer rather than a zero-value sentinel.
+	// Score is nil when the source does not report scores.
 	Score *int
-	// Body is the comment's text.
-	Body string
-	// Replies holds this comment's direct replies. A reply's own Replies is never populated by
-	// a mapping function and never consulted by the renderer.
+	Body  string
+	// Replies have no Replies of their own.
 	Replies []redditComment
 }
 
-// formatRedditThread renders post into markdown: an H1 title; a metadata line naming the
-// subreddit, score (when known), and author; a "Source:" line pointing at sourceURL; the post's
-// selftext, or a link line when there is no selftext but there is a URL; and, only when post has
-// at least one comment, a comments heading followed by up to maxTopComments of them, each with up
-// to maxTopComments of its own replies rendered one level deep as blockquotes.
-//
-// The comments heading is "## Top Comments" when post.Flat is false and "## Comments" when it is
-// true -- chosen from Flat alone, never from whether the comments happen to carry replies, since a
-// genuinely reply-less OAuth thread is common and must still render "## Top Comments".
-//
-// Comment and selftext bodies are rendered unchanged, not run through htmlToText -- Reddit's own
-// markdown bodies (OAuth) and htmlToText's already-converted output (RSS) both arrive here as
-// plain text, so this function never touches HTML itself.
+// formatRedditThread returns post as markdown, with sourceURL as the page it came from.
+// It shows comments and the replies under each up to the display limit, and copies their text unchanged.
 func formatRedditThread(post redditPost, sourceURL string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n", post.Title)
+	var markdown strings.Builder
+	fmt.Fprintf(&markdown, "# %s\n\n", post.Title)
 
 	if post.Score != nil {
-		fmt.Fprintf(&b, "Reddit | r/%s | %d points | by u/%s\n\n", post.Subreddit, *post.Score, post.Author)
+		fmt.Fprintf(&markdown, "Reddit | r/%s | %d points | by u/%s\n\n", post.Subreddit, *post.Score, post.Author)
 	} else {
-		fmt.Fprintf(&b, "Reddit | r/%s | by u/%s\n\n", post.Subreddit, post.Author)
+		fmt.Fprintf(&markdown, "Reddit | r/%s | by u/%s\n\n", post.Subreddit, post.Author)
 	}
-	fmt.Fprintf(&b, "Source: %s\n\n", sourceURL)
+	fmt.Fprintf(&markdown, "Source: %s\n\n", sourceURL)
 
 	if post.Selftext != "" {
-		b.WriteString(post.Selftext)
-		b.WriteString("\n\n")
+		markdown.WriteString(post.Selftext)
+		markdown.WriteString("\n\n")
 	} else if post.URL != "" {
-		fmt.Fprintf(&b, "Link: %s\n\n", post.URL)
+		fmt.Fprintf(&markdown, "Link: %s\n\n", post.URL)
 	}
 
 	if len(post.Comments) > 0 {
 		if post.Flat {
-			b.WriteString("## Comments\n\n")
+			markdown.WriteString("## Comments\n\n")
 		} else {
-			b.WriteString("## Top Comments\n\n")
+			markdown.WriteString("## Top Comments\n\n")
 		}
 
 		comments := post.Comments
 		if len(comments) > maxTopComments {
 			comments = comments[:maxTopComments]
 		}
-		for _, c := range comments {
-			if c.Score != nil {
-				fmt.Fprintf(&b, "**u/%s** (%d points):\n%s\n\n", c.Author, *c.Score, c.Body)
-			} else {
-				fmt.Fprintf(&b, "**u/%s**:\n%s\n\n", c.Author, c.Body)
-			}
-
-			replies := c.Replies
-			if len(replies) > maxTopComments {
-				replies = replies[:maxTopComments]
-			}
-			for _, reply := range replies {
-				fmt.Fprintf(&b, "> **u/%s**: %s\n", reply.Author, reply.Body)
-			}
-			if len(replies) > 0 {
-				b.WriteString("\n")
-			}
+		for _, comment := range comments {
+			writeRedditComment(&markdown, comment)
 		}
 	}
 
-	return strings.TrimRight(b.String(), "\n")
+	return strings.TrimRight(markdown.String(), "\n")
 }
 
-// redditPostFromListings maps a decoded OAuth thread response -- listings, in the order
-// oauth.reddit.com's comments endpoint returns them: the post listing, then the comments listing
-// -- onto the tier-neutral redditPost representation. It returns a non-nil error when listings is
-// empty or its first listing has no "t3" child, since a response carrying no post is a tier
-// failure rather than an empty document.
-//
-// It never truncates: every comment and every reply it parses is handed to the returned
-// redditPost, so maxTopComments capping lives in exactly one place -- formatRedditThread.
+// writeRedditComment adds comment to markdown, followed by its replies as blockquotes up to the display limit.
+func writeRedditComment(markdown *strings.Builder, comment redditComment) {
+	if comment.Score != nil {
+		fmt.Fprintf(markdown, "**u/%s** (%d points):\n%s\n\n", comment.Author, *comment.Score, comment.Body)
+	} else {
+		fmt.Fprintf(markdown, "**u/%s**:\n%s\n\n", comment.Author, comment.Body)
+	}
+
+	replies := comment.Replies
+	if len(replies) > maxTopComments {
+		replies = replies[:maxTopComments]
+	}
+	for _, reply := range replies {
+		fmt.Fprintf(markdown, "> **u/%s**: %s\n", reply.Author, reply.Body)
+	}
+	if len(replies) > 0 {
+		markdown.WriteString("\n")
+	}
+}
+
+// redditPostFromListings returns the thread in listings, with every comment and its direct replies.
+// listings is the OAuth API's answer for a thread: a listing that holds the post, then one that holds the comments.
 func redditPostFromListings(listings []redditListing) (redditPost, error) {
 	if len(listings) == 0 {
 		return redditPost{}, fmt.Errorf("reddit thread response had no listings")
@@ -143,39 +117,31 @@ func redditPostFromListings(listings []redditListing) (redditPost, error) {
 		return redditPost{}, fmt.Errorf("reddit thread response's first listing had no post (t3) child")
 	}
 
-	score := thing.Score
 	post := redditPost{
 		Title:     thing.Title,
 		Subreddit: thing.Subreddit,
 		Author:    thing.Author,
-		Score:     &score,
+		Score:     &thing.Score,
 		Selftext:  thing.Selftext,
 		URL:       thing.URL,
-		Flat:      false,
 	}
 
 	if len(listings) > 1 {
 		for _, child := range listings[1].Data.Children {
-			if child.Kind != "t1" {
-				// Skips "more" pagination placeholders and anything else that
-				// is not a rendered comment.
-				continue
+			if child.Kind == "t1" {
+				post.Comments = append(post.Comments, redditCommentFromChild(child))
 			}
-			post.Comments = append(post.Comments, redditCommentFromChild(child))
 		}
 	}
 
 	return post, nil
 }
 
-// redditCommentFromChild maps one OAuth "t1" child onto a redditComment, walking its Replies one
-// level deep via redditReplies. Replies whose Kind is not "t1" (pagination placeholders and
-// anything else) are skipped, matching redditPostFromListings' top-level filtering.
+// redditCommentFromChild returns the comment in child, which must be of kind "t1", with its direct replies.
 func redditCommentFromChild(child redditChild) redditComment {
-	score := child.Data.Score
 	comment := redditComment{
 		Author: child.Data.Author,
-		Score:  &score,
+		Score:  &child.Data.Score,
 		Body:   child.Data.Body,
 	}
 
@@ -183,12 +149,9 @@ func redditCommentFromChild(child redditChild) redditComment {
 		if reply.Kind != "t1" {
 			continue
 		}
-		// Only one level of replies is mapped: reply.Data.Replies (a reply's
-		// own replies) is deliberately never consulted.
-		replyScore := reply.Data.Score
 		comment.Replies = append(comment.Replies, redditComment{
 			Author: reply.Data.Author,
-			Score:  &replyScore,
+			Score:  &reply.Data.Score,
 			Body:   reply.Data.Body,
 		})
 	}

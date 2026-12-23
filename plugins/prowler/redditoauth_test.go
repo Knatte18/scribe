@@ -83,8 +83,8 @@ func TestRedditAPIUserAgent(t *testing.T) {
 		if got != defaultRedditAPIUserAgent {
 			t.Errorf("redditAPIUserAgent() = %q; want %q", got, defaultRedditAPIUserAgent)
 		}
-		if got == browserUA {
-			t.Errorf("redditAPIUserAgent() = %q; must never equal browserUA", got)
+		if got == browserUserAgent {
+			t.Errorf("redditAPIUserAgent() = %q; must never equal browserUserAgent", got)
 		}
 	})
 
@@ -94,8 +94,8 @@ func TestRedditAPIUserAgent(t *testing.T) {
 		if got != "my-custom-agent/2.0" {
 			t.Errorf("redditAPIUserAgent() = %q; want %q", got, "my-custom-agent/2.0")
 		}
-		if got == browserUA {
-			t.Errorf("redditAPIUserAgent() = %q; must never equal browserUA", got)
+		if got == browserUserAgent {
+			t.Errorf("redditAPIUserAgent() = %q; must never equal browserUserAgent", got)
 		}
 	})
 }
@@ -379,8 +379,8 @@ func TestFetchRedditOAuthThread(t *testing.T) {
 		if got := threadReq.Header.Get("Authorization"); got != "bearer tok-happy" {
 			t.Errorf("thread request Authorization = %q; want %q", got, "bearer tok-happy")
 		}
-		if got := threadReq.Header.Get("User-Agent"); got == browserUA {
-			t.Errorf("thread request User-Agent = %q; must not be browserUA", got)
+		if got := threadReq.Header.Get("User-Agent"); got == browserUserAgent {
+			t.Errorf("thread request User-Agent = %q; must not be browserUserAgent", got)
 		}
 		if !strings.Contains(out, "What is the idiomatic way to handle errors in Go?") {
 			t.Errorf("fetchRedditOAuthThread() out missing post title:\n%s", out)

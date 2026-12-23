@@ -1,4 +1,4 @@
-// main_test.go exercises runAll's join-and-order behavior with a stubbed fetcher, no network, no
+// main_test.go exercises fetchPages's join-and-order behavior with a stubbed fetcher, no network, no
 // subprocess spawn.
 
 package main
@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestRunAll_JoinsInInputOrder(t *testing.T) {
+func TestFetchPages_JoinsInInputOrder(t *testing.T) {
 	urls := []string{
 		"https://example.com/one",
 		"https://example.com/two",
@@ -29,10 +29,10 @@ func TestRunAll_JoinsInInputOrder(t *testing.T) {
 		browser: func(context.Context, string) (string, bool) { return "", false },
 	}
 
-	got := runAll(context.Background(), f, urls)
+	got := fetchPages(context.Background(), f, urls)
 	parts := strings.Split(got, resultJoiner)
 	if len(parts) != len(urls) {
-		t.Fatalf("runAll() produced %d segments; want %d", len(parts), len(urls))
+		t.Fatalf("fetchPages() produced %d segments; want %d", len(parts), len(urls))
 	}
 	for i, u := range urls {
 		if !strings.Contains(parts[i], u) {
@@ -41,7 +41,7 @@ func TestRunAll_JoinsInInputOrder(t *testing.T) {
 	}
 }
 
-func TestRunAll_PerURLFailureDoesNotDropSiblings(t *testing.T) {
+func TestFetchPages_PerURLFailureDoesNotDropSiblings(t *testing.T) {
 	const goodURL = "https://example.com/good"
 	const badURL = "https://example.com/bad"
 	urls := []string{goodURL, badURL, goodURL + "-2"}
@@ -60,15 +60,15 @@ func TestRunAll_PerURLFailureDoesNotDropSiblings(t *testing.T) {
 		browser: func(context.Context, string) (string, bool) { return "", false },
 	}
 
-	got := runAll(context.Background(), f, urls)
+	got := fetchPages(context.Background(), f, urls)
 	parts := strings.Split(got, resultJoiner)
 	if len(parts) != len(urls) {
-		t.Fatalf("runAll() produced %d segments; want %d (a failing URL must not drop siblings)", len(parts), len(urls))
+		t.Fatalf("fetchPages() produced %d segments; want %d (a failing URL must not drop siblings)", len(parts), len(urls))
 	}
 	if !strings.HasPrefix(parts[1], "# Error fetching "+badURL) {
 		t.Errorf("segment 1 = %q; want the inline error form for the bad URL", parts[1])
 	}
 	if !strings.Contains(parts[0], goodURL) || !strings.Contains(parts[2], goodURL+"-2") {
-		t.Errorf("runAll() = %q; want both good URLs' segments present", got)
+		t.Errorf("fetchPages() = %q; want both good URLs' segments present", got)
 	}
 }

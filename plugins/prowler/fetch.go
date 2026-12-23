@@ -1,7 +1,5 @@
-// fetch.go implements the static-fetch extraction cascade: a matching site adapter first, then a
-// plain HTTP GET run through Readability, falling back to raw body text and finally a
-// headless-browser render when nothing else yields usable content.
-// This is the same degrade-gracefully shape weblens uses.
+// fetch.go turns one URL into readable markdown.
+// It tries the cheapest source first and a headless browser last.
 
 package main
 
@@ -11,71 +9,82 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	nurl "net/url"
 	"regexp"
-	"strconv"
 
 	"github.com/andybalholm/brotli"
 	readability "github.com/go-shiori/go-readability"
 )
 
-// errUnsupportedContentEncoding is returned by decodeContentEncoding for
-// unsupported encodings, allowing fetchPage to route to browser fallback.
+// errUnsupportedContentEncoding means a response body is compressed in a way this program cannot decode.
 var errUnsupportedContentEncoding = errors.New("unsupported Content-Encoding")
 
-// minUsableTextLen is the character-count threshold; below this, extracted
-// text is often chrome rather than article content.
-const minUsableTextLen = 100
+// minUsableTextLength is the length in bytes below which extracted text is more likely
+// a menu or a cookie notice than an article.
+const minUsableTextLength = 100
 
-// scriptStyleNoscriptBlock matches <script>/<style>/<noscript> elements
-// (including their contents) so they can be stripped before running
-// Readability or the body-text fallback — their contents are never part of
-// the readable article and can otherwise pollute extracted text.
+// noReadableContent is the text shown for a page that was fetched but holds nothing readable.
+const noReadableContent = "Could not extract readable content from this page."
+
+// scriptStyleNoscriptBlock matches <script>, <style> and <noscript> elements with their contents.
 var scriptStyleNoscriptBlock = regexp.MustCompile(`(?is)<(script|style|noscript)\b[^>]*>.*?</(script|style|noscript)>`)
 
-// errorResult formats fetch failures into the standard "# Error fetching
-// <url>" markdown format.
+// errorResult returns the markdown shown for a url that could not be fetched, with detail as the reason.
 func errorResult(url, detail string) string {
 	return "# Error fetching " + url + "\n\n" + detail
 }
 
-// browserFallback drives f's headless-browser fallback and, when it reports
-// success with non-empty text, additionally runs that text through
-// looksLikeBlockPage before trusting it. This exists because a headless
-// render can land on the same bot-challenge/block page a static fetch would,
-// and the browser's own success/failure signal has no way to distinguish a
-// rendered wall from rendered content.
-func browserFallback(ctx context.Context, f fetcher, url string) (string, bool) {
-	text, ok := f.browser(ctx, url)
-	if !ok || text == "" {
-		return "", false
-	}
-	if _, blocked := looksLikeBlockPage(text); blocked {
-		return "", false
-	}
-	return text, true
+// articleResult returns the markdown for an article found at url.
+func articleResult(url, title, text string) string {
+	return "# " + title + "\n\nSource: " + url + "\n\n" + text
 }
 
-// fetchPage fetches url and extracts readable content, trying site adapters
-// then HTML+Readability, body text, and browser render, cascading gracefully.
-// f bundles injectable transport and browser for testability.
+// untitledResult returns the markdown for text from a page without a known title.
+func untitledResult(url, text string) string {
+	return "# " + url + "\n\n" + text
+}
+
+// fetchPage returns the readable content of url as markdown, or markdown that says why there is none.
 func fetchPage(ctx context.Context, f fetcher, url string) string {
-	for _, adapter := range f.adapters {
-		if !adapter.Matches(url) {
-			continue
-		}
-		if out, handled := adapter.Fetch(ctx, f, url); handled {
-			return out
-		}
-		break
+	if out, handled := fetchWithAdapter(ctx, f, url); handled {
+		return out
 	}
 
+	rawHTML, pageURL, err := requestPage(ctx, f, url)
+	if errors.Is(err, errUnsupportedContentEncoding) {
+		return renderOrElse(ctx, f, url, untitledResult(url, noReadableContent))
+	}
+	if err != nil {
+		return errorResult(url, err.Error())
+	}
+
+	// A real browser can clear some of the challenges that stop a plain request.
+	if reason, blocked := looksLikeBlockPage(string(rawHTML)); blocked {
+		return renderOrElse(ctx, f, url, errorResult(url, "blocked: "+reason))
+	}
+
+	return extractPage(ctx, f, url, rawHTML, pageURL)
+}
+
+// fetchWithAdapter returns the answer of the first site adapter that matches url.
+// handled is false when no adapter matches, or when the one that does has no answer.
+func fetchWithAdapter(ctx context.Context, f fetcher, url string) (out string, handled bool) {
+	for _, adapter := range f.adapters {
+		if adapter.Matches(url) {
+			return adapter.Fetch(ctx, f, url)
+		}
+	}
+	return "", false
+}
+
+// requestPage returns the decompressed body of url, and url in its parsed form.
+func requestPage(ctx context.Context, f fetcher, url string) (body []byte, pageURL *nurl.URL, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		// An unparseable URL can never be sent, so there is nothing for
-		// f.do to attempt — report it exactly like a transport failure.
-		return errorResult(url, err.Error())
+		return nil, nil, err
 	}
 	for key, values := range defaultHeaders() {
 		req.Header[key] = values
@@ -83,90 +92,63 @@ func fetchPage(ctx context.Context, f fetcher, url string) string {
 
 	resp, err := f.do(req)
 	if err != nil {
-		return errorResult(url, err.Error())
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return errorResult(url, "HTTP "+strconv.Itoa(resp.StatusCode))
+		return nil, nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
 	compressedBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return errorResult(url, err.Error())
+		return nil, nil, err
 	}
-	// defaultHeaders() sends an explicit Accept-Encoding, which disables
-	// http.Transport's own transparent gzip decoding (it only auto-decodes
-	// when the caller has NOT set that header itself) — so a compressed
-	// response must be decoded here or every downstream step sees garbage
-	// bytes instead of HTML.
-	rawHTML, err := decodeContentEncoding(compressedBody, resp.Header.Get("Content-Encoding"))
-	if errors.Is(err, errUnsupportedContentEncoding) {
-		// We cannot statically decode this encoding, so the compressed bytes
-		// are useless to Readability/stripToBodyText — go straight to the
-		// browser fallback rather than feeding either of them garbage.
-		if browserText, ok := browserFallback(ctx, f, url); ok {
-			return browserText
-		}
-		return "# " + url + "\n\nCould not extract readable content from this page."
-	}
+	// net/http decompresses a body on its own only when the request does not set Accept-Encoding.
+	body, err = decodeContentEncoding(compressedBody, resp.Header.Get("Content-Encoding"))
 	if err != nil {
-		return errorResult(url, err.Error())
+		return nil, nil, err
 	}
-
-	// Check the raw static HTML for a bot wall before spending Readability
-	// or the body-text fallback on it: both would happily "succeed" on a
-	// challenge page's chrome text, since it comfortably clears
-	// minUsableTextLen. A real headless browser can still legitimately
-	// clear some challenges on non-Reddit sites, so route straight to it
-	// rather than failing outright.
-	if reason, blocked := looksLikeBlockPage(string(rawHTML)); blocked {
-		if browserText, ok := browserFallback(ctx, f, url); ok {
-			return browserText
-		}
-		return errorResult(url, "blocked: "+reason)
-	}
-
-	cleaned := scriptStyleNoscriptBlock.ReplaceAll(rawHTML, nil)
-
-	// "Succeeds" means both no error AND some non-empty text was extracted:
-	// go-readability's own fallback logic returns a nil error even when it
-	// finds nothing at all (e.g. the whole page's text sits inside a
-	// display:none container its visibility check excludes), so a literal
-	// err==nil is not by itself evidence that extraction produced anything
-	// usable to threshold-check.
-	article, readabilityErr := readability.FromReader(bytes.NewReader(cleaned), req.URL)
-	if readabilityErr == nil && article.TextContent != "" {
-		if len(article.TextContent) >= minUsableTextLen {
-			return "# " + article.Title + "\n\nSource: " + url + "\n\n" + article.TextContent
-		}
-		// Readability parsed *something*, but too little to be confident
-		// it's the real article (e.g. it landed on a cookie-notice div) —
-		// try the heavier browser fallback before settling for the short
-		// result.
-		if browserText, ok := browserFallback(ctx, f, url); ok {
-			return browserText
-		}
-		return "# " + article.Title + "\n\nSource: " + url + "\n\n" + article.TextContent
-	}
-
-	// Readability found no article structure at all; fall back to the raw
-	// page's body text, which is often still readable for simply-formatted
-	// pages Readability's heuristics don't recognize as an "article".
-	if bodyText := stripToBodyText(string(rawHTML)); len(bodyText) > minUsableTextLen {
-		return "# " + url + "\n\n" + bodyText
-	}
-
-	if browserText, ok := browserFallback(ctx, f, url); ok {
-		return browserText
-	}
-
-	return "# " + url + "\n\nCould not extract readable content from this page."
+	return body, req.URL, nil
 }
 
-// decodeContentEncoding decompresses body according to Content-Encoding.
-// Handles gzip, deflate, and Brotli; returns errUnsupportedContentEncoding
-// for others so the caller can route to browser fallback.
+// extractPage returns the readable content of rawHTML, the page at url, as markdown.
+// When rawHTML holds too little text, the content comes from the page as a browser renders it.
+func extractPage(ctx context.Context, f fetcher, url string, rawHTML []byte, pageURL *nurl.URL) string {
+	cleaned := scriptStyleNoscriptBlock.ReplaceAll(rawHTML, nil)
+
+	// go-readability returns no error when it finds no text at all, such as on a page that hides its content.
+	article, err := readability.FromReader(bytes.NewReader(cleaned), pageURL)
+	if err == nil && article.TextContent != "" {
+		result := articleResult(url, article.Title, article.TextContent)
+		if len(article.TextContent) >= minUsableTextLength {
+			return result
+		}
+		return renderOrElse(ctx, f, url, result)
+	}
+
+	if bodyText := stripToBodyText(string(rawHTML)); len(bodyText) > minUsableTextLength {
+		return untitledResult(url, bodyText)
+	}
+
+	return renderOrElse(ctx, f, url, untitledResult(url, noReadableContent))
+}
+
+// renderOrElse returns the content of url as a browser renders it,
+// or alternative when the browser gets no content or meets a bot wall.
+func renderOrElse(ctx context.Context, f fetcher, url, alternative string) string {
+	text, ok := f.browser(ctx, url)
+	if !ok || text == "" {
+		return alternative
+	}
+	if _, blocked := looksLikeBlockPage(text); blocked {
+		return alternative
+	}
+	return text
+}
+
+// decodeContentEncoding returns body decompressed.
+// contentEncoding is the value of the response's Content-Encoding header, empty when it has none.
 func decodeContentEncoding(body []byte, contentEncoding string) ([]byte, error) {
 	switch contentEncoding {
 	case "", "identity":

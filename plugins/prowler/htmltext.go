@@ -1,6 +1,4 @@
-// htmltext.go normalizes HTML fragments and full documents down to plain, whitespace-tidy text.
-// It backs the "readability failed but the body still has usable text" fallback step of the fetch
-// cascade.
+// htmltext.go converts HTML, a fragment or a whole document, into plain text with tidy whitespace.
 
 package main
 
@@ -11,15 +9,15 @@ import (
 	"github.com/PuerkitoBio/goquery"
 )
 
-// Whitespace-normalization patterns applied by htmlToText.
+// Runs of whitespace that HTML leaves behind in its text.
 var (
 	horizontalWhitespaceRun = regexp.MustCompile(`[ \t]+`)
 	leadingLineWhitespace   = regexp.MustCompile(`\n[ \t]+`)
 	excessBlankLines        = regexp.MustCompile(`\n{3,}`)
 )
 
-// htmlToText extracts visible text from an HTML fragment and normalizes
-// whitespace, removing script/style/noscript elements first.
+// htmlToText returns the visible text of an HTML fragment.
+// Link targets are lost, and so is the break between two blocks that have no whitespace between them.
 func htmlToText(fragment string) string {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader("<div>" + fragment + "</div>"))
 	if err != nil {
@@ -31,8 +29,7 @@ func htmlToText(fragment string) string {
 	return normalizeWhitespace(text)
 }
 
-// stripToBodyText extracts body text from a full HTML document after removing
-// scripts, styles, and page chrome (nav/header/footer).
+// stripToBodyText returns the visible text of an HTML document's body, without its navigation, header and footer.
 func stripToBodyText(fullHTML string) string {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(fullHTML))
 	if err != nil {
@@ -52,8 +49,8 @@ func stripToBodyText(fullHTML string) string {
 	return htmlToText(bodyHTML)
 }
 
-// normalizeWhitespace collapses noisy HTML whitespace patterns into compact
-// readable plain text.
+// normalizeWhitespace returns text with single spaces, unindented lines, at most one blank line in a row,
+// and no whitespace at either end.
 func normalizeWhitespace(text string) string {
 	text = horizontalWhitespaceRun.ReplaceAllString(text, " ")
 	text = leadingLineWhitespace.ReplaceAllString(text, "\n")

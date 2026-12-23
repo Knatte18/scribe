@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Put the current scribe source into use on this machine: mirror each plugin in this repo into the
-# Claude Code plugin cache directory it is installed in, regardless of version.
-# `claude plugin update` is version-gated and skips an unchanged version, so it cannot deploy an
-# in-place edit; this can. Run from anywhere; install a plugin once first
-# (`claude plugin marketplace add Knatte18/scribe`, `claude plugin install scribe@scribe`).
-# POSIX twin of update-plugins.ps1.
+# update-plugins.sh puts this repository's plugins into use on this machine.
+# It mirrors each one into the cache directory Claude Code installed it in, and skips a plugin that is not installed.
+# It runs from any directory, and needs jq and rsync.
 set -euo pipefail
+
+# A change here belongs in update-plugins.ps1 too.
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 manifest="$repo_root/.claude-plugin/marketplace.json"
@@ -23,6 +22,7 @@ jq -c '.plugins[]' "$manifest" | while read -r plugin; do
         continue
     fi
 
+    # `claude plugin update` skips a plugin whose version is unchanged.
     rsync -a --delete "$source_dir/" "$target/"
     echo "Synced: $key -> $target"
 done
