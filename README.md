@@ -34,6 +34,12 @@ It mirrors each installed plugin's source into the cache directory that `~/.clau
 The shell script needs `jq` and `rsync`.
 The version stays fixed at `1.1.0` and is never bumped: the cache path contains the version, so a bump moves the plugin to a new directory, and `update-plugins` deploys without one.
 
+## Examples
+
+[examples/](examples/) shows how code looks when it follows the skills: the same small stock library, with its tests, once per language.
+Rewrite the examples whenever the skills change, so that the diff shows the effect.
+No plugin ships them.
+
 ## Repo-specific conventions
 
 The `scribe` skills hold no repository's or tool's conventions.
