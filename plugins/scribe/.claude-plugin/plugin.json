@@ -1,6 +1,6 @@
 {
   "name": "scribe",
-  "description": "Writing and code conventions: prose, conversation, code quality and comments, testing, code and tests in Go, Python, C# and TypeScript, handoff",
+  "description": "Writing and code conventions: prose, conversation, code quality and comments, testing, code and tests in Go, Python, C#, TypeScript and Rust, handoff",
   "version": "1.1.0",
   "license": "Apache-2.0",
   "author": {
