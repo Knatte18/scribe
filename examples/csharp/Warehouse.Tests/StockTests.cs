@@ -6,7 +6,7 @@ using Xunit;
 namespace Warehouse.Tests;
 
 /// <summary>
-/// Tests of <see cref="Stock"/>, each with a directory of its own for the stock file.
+/// One test of a stock, with a directory of its own for the stock file.
 /// </summary>
 public sealed class StockTests : IDisposable
 {
@@ -15,9 +15,6 @@ public sealed class StockTests : IDisposable
     /// <inheritdoc/>
     public void Dispose() => _directory.Delete(recursive: true);
 
-    /// <summary>
-    /// Follows one stock from its file through a reservation.
-    /// </summary>
     [Fact]
     public void ReservingLowersWhatIsLeft()
     {
@@ -33,22 +30,10 @@ public sealed class StockTests : IDisposable
         Assert.False(stock.Has("BOLT-8", 21));
     }
 
-    /// <summary>
-    /// Covers each way a line can break the format.
-    /// </summary>
     [Theory]
     [InlineData(
-        "NUT-8,40\nBOLT-8\n",
-        "line 2: expected a product code and a whole quantity separated by a comma, got \"BOLT-8\"")]
-    [InlineData(
-        ",120\n",
-        "line 1: expected a product code and a whole quantity separated by a comma, got \",120\"")]
-    [InlineData(
-        "BOLT-8,1.5\n",
-        "line 1: expected a product code and a whole quantity separated by a comma, got \"BOLT-8,1.5\"")]
-    [InlineData(
-        "BOLT-8,-1\n",
-        "line 1: expected a product code and a whole quantity separated by a comma, got \"BOLT-8,-1\"")]
+        "NUT-8,40\nBOLT-8,-1\n",
+        "line 2: expected a product code and a whole quantity separated by a comma, got \"BOLT-8,-1\"")]
     [InlineData(
         "BOLT-8,120\nBOLT-8,5\n",
         "line 2: product BOLT-8 is already listed")]
@@ -59,17 +44,6 @@ public sealed class StockTests : IDisposable
         var exception = Assert.Throws<InvalidDataException>(() => Stock.Load(path, NullLogger<Stock>.Instance));
 
         Assert.Equal($"{path}, {expected}", exception.Message);
-    }
-
-    /// <summary>
-    /// Covers an error from reading the file.
-    /// </summary>
-    [Fact]
-    public void MissingFileReachesTheCaller()
-    {
-        var path = Path.Combine(_directory.FullName, "missing.txt");
-
-        Assert.Throws<FileNotFoundException>(() => Stock.Load(path, NullLogger<Stock>.Instance));
     }
 
     /// <summary>

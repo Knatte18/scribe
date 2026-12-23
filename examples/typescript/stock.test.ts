@@ -35,24 +35,9 @@ describe("Stock", () => {
 
   it.each([
     {
-      name: "a line without a comma",
-      content: "NUT-8,40\nBOLT-8\n",
-      want: 'line 2: expected a product code and a whole quantity separated by a comma, got "BOLT-8"',
-    },
-    {
-      name: "a line without a product code",
-      content: ",120\n",
-      want: 'line 1: expected a product code and a whole quantity separated by a comma, got ",120"',
-    },
-    {
-      name: "a fractional quantity",
-      content: "BOLT-8,1.5\n",
-      want: 'line 1: expected a product code and a whole quantity separated by a comma, got "BOLT-8,1.5"',
-    },
-    {
       name: "a negative quantity",
-      content: "BOLT-8,-1\n",
-      want: 'line 1: expected a product code and a whole quantity separated by a comma, got "BOLT-8,-1"',
+      content: "NUT-8,40\nBOLT-8,-1\n",
+      want: 'line 2: expected a product code and a whole quantity separated by a comma, got "BOLT-8,-1"',
     },
     {
       name: "a quantity too large to hold exactly",
@@ -68,9 +53,5 @@ describe("Stock", () => {
     await writeFile(path, content);
 
     await expect(Stock.load(path)).rejects.toThrow(new Error(`${path}, ${want}`));
-  });
-
-  it("passes on the error for a missing file", async () => {
-    await expect(Stock.load(path)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

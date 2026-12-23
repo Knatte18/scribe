@@ -30,8 +30,6 @@ public sealed class Stock
     /// Returns the stock listed in a text file.
     /// Each line holds one item, a product code and a whole quantity separated by a comma, such as "BOLT-8,120",
     /// and no product is listed twice.
-    /// It throws <see cref="InvalidDataException"/>, naming the line number, for a line that breaks this,
-    /// and <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> for a file that cannot be read.
     /// </summary>
     public static Stock Load(string path, ILogger<Stock> logger)
     {
@@ -56,7 +54,7 @@ public sealed class Stock
     }
 
     /// <summary>
-    /// Tells whether at least the given quantity of a product is in stock.
+    /// Reports whether at least the given quantity of a product is in stock.
     /// A product that was never listed counts as sold out.
     /// </summary>
     public bool Has(string product, int quantity) => _quantities.GetValueOrDefault(product) >= quantity;
@@ -72,7 +70,7 @@ public sealed class Stock
     }
 
     /// <summary>
-    /// Tells whether a line has the form "BOLT-8,120", and gives the product code and the quantity it holds.
+    /// Reports whether a line has the form "BOLT-8,120", and gives the product code and the quantity it holds.
     /// </summary>
     private static bool TryParseItem(string line, out string product, out int quantity)
     {

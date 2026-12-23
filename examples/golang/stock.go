@@ -1,4 +1,5 @@
 // Package warehouse keeps track of how much of each product is in stock.
+// It loads the stock from a text file, answers whether a quantity is left, and reserves products.
 package warehouse
 
 import (

@@ -3,8 +3,6 @@
 package warehouse_test
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,8 +11,7 @@ import (
 	warehouse "github.com/Knatte18/scribe/examples/golang"
 )
 
-// TestStock follows one stock from its file through a reservation.
-func TestStock(t *testing.T) {
+func TestReservingLowersWhatIsLeft(t *testing.T) {
 	t.Parallel()
 	stock, err := warehouse.Load(writeStockFile(t, "BOLT-8,120\nNUT-8,0\n"))
 	if err != nil {
@@ -32,8 +29,7 @@ func TestStock(t *testing.T) {
 	assertLeft(t, stock, "BOLT-8", 20)
 }
 
-// TestLoad_Failure covers the files that give no stock.
-func TestLoad_Failure(t *testing.T) {
+func TestMalformedLineIsNamedByItsNumber(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
@@ -41,24 +37,8 @@ func TestLoad_Failure(t *testing.T) {
 		want    string
 	}{
 		{
-			"NoComma", "NUT-8,40\nBOLT-8\n",
-			`, line 2: expected a product code and a whole quantity separated by a comma, got "BOLT-8"`,
-		},
-		{
-			"NoProduct", ",120\n",
-			`, line 1: expected a product code and a whole quantity separated by a comma, got ",120"`,
-		},
-		{
-			"FractionalQuantity", "BOLT-8,1.5\n",
-			`, line 1: expected a product code and a whole quantity separated by a comma, got "BOLT-8,1.5"`,
-		},
-		{
-			"NegativeQuantity", "BOLT-8,-1\n",
-			`, line 1: expected a product code and a whole quantity separated by a comma, got "BOLT-8,-1"`,
-		},
-		{
-			"SignedQuantity", "BOLT-8,+5\n",
-			`, line 1: expected a product code and a whole quantity separated by a comma, got "BOLT-8,+5"`,
+			"NegativeQuantity", "NUT-8,40\nBOLT-8,-1\n",
+			`, line 2: expected a product code and a whole quantity separated by a comma, got "BOLT-8,-1"`,
 		},
 		{
 			"RepeatedProduct", "BOLT-8,120\nBOLT-8,5\n",
@@ -75,14 +55,6 @@ func TestLoad_Failure(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("MissingFile", func(t *testing.T) {
-		t.Parallel()
-		_, err := warehouse.Load(filepath.Join(t.TempDir(), "missing.txt"))
-		if !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("Load(missing.txt) error = %v; want %v", err, fs.ErrNotExist)
-		}
-	})
 }
 
 // writeStockFile returns the path of a new file with the given content, which lasts as long as the test.

@@ -1,8 +1,5 @@
-"""
-The products of a warehouse and how much is left of each, loaded from a text file.
-"""
+"""The products of a warehouse and how much is left of each, loaded from a text file."""
 
-# Python packages
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,13 +10,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Reservation:
-    """
-    A quantity of one product that has been taken out of the stock.
-
-    Instance variables:
-        product: the product code.
-        quantity: how much was taken, a whole number.
-    """
+    """A quantity of one product that has been taken out of the stock."""
 
     product: str
     quantity: int
@@ -43,7 +34,6 @@ class Stock:
         Returns the stock listed in a text file.
         Each line holds one item, a product code and a whole quantity separated by a comma, such as "BOLT-8,120",
         and no product is listed twice.
-        Raises ValueError, naming the line number, for a line that breaks this, and OSError for an unreadable file.
         """
         quantities: dict[str, int] = {}
         with path.open(encoding="utf-8") as lines:
@@ -61,7 +51,7 @@ class Stock:
 
     def has(self, product: str, quantity: int) -> bool:
         """
-        Tells whether at least the given quantity of a product is in stock.
+        Reports whether at least the given quantity of a product is in stock.
         A product that was never listed counts as sold out.
         """
         return self._quantities.get(product, 0) >= quantity
@@ -76,13 +66,7 @@ class Stock:
 
 
 def _parse_item(line: str) -> tuple[str, int]:
-    """
-    Reads one line of a stock file, such as "BOLT-8,120".
-    Raises ValueError for text of any other form.
-
-    Returns:
-        tuple of the product code and the quantity.
-    """
+    """Returns the product code and the quantity that a line such as "BOLT-8,120" holds."""
     product, _, quantity = line.partition(",")
     if not product or not (quantity.isascii() and quantity.isdecimal()):
         raise ValueError(f'expected a product code and a whole quantity separated by a comma, got "{line}"')

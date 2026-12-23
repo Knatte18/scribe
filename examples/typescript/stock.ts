@@ -22,8 +22,6 @@ export class Stock {
    * Loads the stock listed in the text file at `path`.
    * Each line holds one item, a product code and a whole quantity separated by a comma, such as `BOLT-8,120`,
    * no quantity is above `Number.MAX_SAFE_INTEGER`, and no product is listed twice.
-   * It rejects with an error that names the line number for a line that breaks this,
-   * and with the file system's own error for a file that cannot be read.
    */
   static async load(path: string): Promise<Stock> {
     const lines = splitLines(await readFile(path, "utf8"));
