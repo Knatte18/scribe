@@ -272,8 +272,7 @@ const (
 )
 
 // redditRSSWait blocks for wait, or returns the context's error when ctx ends first.
-// It is a variable so that the wait can be replaced.
-var redditRSSWait = func(ctx context.Context, wait time.Duration) error {
+func redditRSSWait(ctx context.Context, wait time.Duration) error {
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
@@ -283,10 +282,6 @@ var redditRSSWait = func(ctx context.Context, wait time.Duration) error {
 		return ctx.Err()
 	}
 }
-
-// redditRSSLogOut is where long waits are logged.
-// It must not be stdout, which carries only the program's result.
-var redditRSSLogOut io.Writer = os.Stderr
 
 // redditRSSLimiter spaces out feed requests so that they keep to Reddit's rate limit.
 // One caller at a time holds its token, and only the holder may pace and record.
@@ -308,17 +303,6 @@ func newRedditRSSLimiter() *redditRSSLimiter {
 // redditRSSLimit is the limiter of the whole process, since Reddit counts requests per IP address.
 var redditRSSLimit = newRedditRSSLimiter()
 
-// reset returns the limiter to its initial state.
-// No fetch may be under way.
-func (l *redditRSSLimiter) reset() {
-	select {
-	case <-l.token:
-	default:
-	}
-	l.token <- struct{}{}
-	l.nextAllowed = time.Time{}
-}
-
 // acquire waits for the token until ctx ends or deadline passes.
 // A caller that gets it must release it.
 func (l *redditRSSLimiter) acquire(ctx context.Context, deadline time.Time) error {
@@ -328,7 +312,7 @@ func (l *redditRSSLimiter) acquire(ctx context.Context, deadline time.Time) erro
 		return err
 	}
 
-	wait := deadline.Sub(timeNow())
+	wait := deadline.Sub(time.Now())
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 
@@ -351,23 +335,23 @@ func (l *redditRSSLimiter) release() {
 // pace waits until the next request is allowed, and logs a long wait with rawURL as the page it is for.
 // It does not wait at all when that time is past deadline.
 func (l *redditRSSLimiter) pace(ctx context.Context, deadline time.Time, rawURL string) error {
-	wait := l.nextAllowed.Sub(timeNow())
+	wait := l.nextAllowed.Sub(time.Now())
 	if wait <= 0 {
 		return nil
 	}
-	if timeNow().Add(wait).After(deadline) {
+	if time.Now().Add(wait).After(deadline) {
 		return fmt.Errorf("reddit rss rate limiter: pacing wait of %s for %s would cross deadline %s", wait, rawURL, deadline.Format(time.RFC3339))
 	}
 
 	if wait > redditRSSLogWaitThreshold {
-		fmt.Fprintf(redditRSSLogOut, "prowler: reddit rss rate limit, waiting %s before fetching %s\n", wait, rawURL)
+		fmt.Fprintf(os.Stderr, "prowler: reddit rss rate limit, waiting %s before fetching %s\n", wait, rawURL)
 	}
 	return redditRSSWait(ctx, wait)
 }
 
 // record sets when the next request is allowed, from the headers of the response just received.
 func (l *redditRSSLimiter) record(headers http.Header) {
-	l.nextAllowed = timeNow().Add(redditRSSResetDelay(headers))
+	l.nextAllowed = time.Now().Add(redditRSSResetDelay(headers))
 }
 
 // redditRSSResetDelay returns how long a response's headers say to wait before the next request, in whole seconds.
@@ -384,7 +368,7 @@ func redditRSSResetDelay(headers http.Header) time.Duration {
 // fetchRedditRSSFeed returns the feed for the Reddit page at rawURL, with at least one entry.
 // It may wait several minutes for Reddit's rate limit.
 func fetchRedditRSSFeed(ctx context.Context, f fetcher, rawURL string) (redditAtomFeed, error) {
-	deadline := timeNow().Add(redditRSSMaxWait)
+	deadline := time.Now().Add(redditRSSMaxWait)
 
 	feedURL, err := redditRSSURL(rawURL)
 	if err != nil {

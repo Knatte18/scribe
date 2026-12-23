@@ -2,7 +2,6 @@
 # run.sh runs prowler with the arguments it is given, and builds it first when there is no binary yet.
 #
 # Stdout carries only what prowler prints, and every message about the build goes to stderr.
-# With PROWLER_BUILD_ONLY set to anything but an empty string, it stops when the binary is there.
 # Several runs may start at once: one builds, and the others wait for it.
 set -u
 
@@ -25,13 +24,10 @@ release_own_lock() {
     fi
 }
 
-# finish_with_binary replaces this process with prowler, or exits 0 when only the build was asked for.
+# finish_with_binary replaces this process with prowler.
 finish_with_binary() {
     # exec replaces the shell, so an EXIT trap would not run.
     release_own_lock
-    if [ -n "${PROWLER_BUILD_ONLY:-}" ]; then
-        exit 0
-    fi
     exec "$BINARY" "$@"
 }
 

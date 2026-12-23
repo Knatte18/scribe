@@ -1,6 +1,6 @@
-// reddit_test.go exercises Reddit URL matching and redditAdapter.Fetch's success/failure
-// branches via a stubbed fetcher.do.
-// No network.
+// reddit_test.go tests how Reddit pages become markdown, and how requests keep to Reddit's rate limit,
+// with canned answers from Reddit.
+// Its tests are not parallel, because they change environment variables and state the whole process shares.
 
 package main
 
@@ -8,233 +8,213 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
-func TestRedditAdapterMatches(t *testing.T) {
+// startFreshReddit gives the test a rate limiter and a token cache of its own, and the given credentials.
+func startFreshReddit(t *testing.T, clientID, clientSecret string) {
+	t.Helper()
+	limiter, tokens := redditRSSLimit, redditTokens
+	t.Cleanup(func() { redditRSSLimit, redditTokens = limiter, tokens })
+	redditRSSLimit, redditTokens = newRedditRSSLimiter(), &redditTokenCache{}
+
+	t.Setenv("PROWLER_REDDIT_CLIENT_ID", clientID)
+	t.Setenv("PROWLER_REDDIT_CLIENT_SECRET", clientSecret)
+	t.Setenv("PROWLER_REDDIT_USER_AGENT", "")
+}
+
+// redditFetcher returns a fetcher whose requests go to do, and which fails the test when it opens the browser.
+func redditFetcher(t *testing.T, do func(*http.Request) (*http.Response, error)) fetcher {
+	t.Helper()
+	return fetcher{
+		do: do,
+		browser: func(_ context.Context, url string) (string, bool) {
+			t.Errorf("the browser was opened for %s", url)
+			return "", false
+		},
+		adapters: defaultAdapters(),
+	}
+}
+
+func TestRedditPagesComeFromTheAPIOrTheFeed(t *testing.T) {
+	const threadURL = "https://www.reddit.com/r/golang/comments/abc123/idiomatic_errors/"
+	const threadFeedURL = threadURL + ".rss"
+	const threadAPIURL = "https://oauth.reddit.com/r/golang/comments/abc123/idiomatic_errors/?raw_json=1&limit=100&depth=2"
+	threadFeed := answer{200, readTestdata(t, "reddit-thread.rss")}
+	wall := readTestdata(t, "reddit-block-page.html")
+
+	// The API accepts only the client id "right-id" with the secret "right-secret".
 	tests := []struct {
-		name string
-		url  string
-		want bool
+		name         string
+		url          string
+		clientID     string
+		clientSecret string
+		answers      map[string]answer
+		want         []string
+		reject       []string
 	}{
-		{"bare_reddit", "https://reddit.com/r/golang", true},
-		{"www_reddit", "https://www.reddit.com/r/golang", true},
-		{"old_reddit", "https://old.reddit.com/r/golang", true},
-		{"http_scheme", "http://reddit.com/r/golang", true},
-		{"non_reddit", "https://example.com/r/golang", false},
-		{"lookalike_host", "https://notreddit.com", false},
+		{
+			name: "Thread from the API", url: threadURL, clientID: "right-id", clientSecret: "right-secret",
+			answers: map[string]answer{threadAPIURL: {200, readTestdata(t, "reddit-thread.json")}},
+			want:    []string{readTestdata(t, "reddit-thread-golden.md")},
+			reject:  []string{"top_author_20"},
+		},
+		{
+			name: "Thread from the feed", url: "http://old.reddit.com/r/golang/comments/abc123/idiomatic_errors?sort=new",
+			answers: map[string]answer{threadFeedURL: threadFeed},
+			want: []string{
+				"# Small Projects\n\nReddit | r/golang | by u/AutoModerator\n\n" +
+					"Source: http://old.reddit.com/r/golang/comments/abc123/idiomatic_errors?sort=new\n\n" +
+					"This is the weekly thread for Small Projects.\n\nThe point of this thread",
+				"[r/golang](https://www.reddit.com/r/golang) mods",
+				"## Comments\n\n**u/cansofgrease**:\nProject Name: Pingularity\n\nWebsite: https://pingularity.dev\n\n",
+				"\n- Single-binary, no dependencies",
+				"**u/realPanditJi**:\n", "**u/SovereignZ3r0**:\n", "**u/mrehanabbasi**:\n",
+			},
+			reject: []string{"submitted by", "[link]"},
+		},
+		{
+			name: "Subreddit from the feed", url: "https://reddit.com/r/golang",
+			answers: map[string]answer{"https://www.reddit.com/r/golang/.rss": {200, readTestdata(t, "reddit-listing.rss")}},
+			want: []string{
+				"# The Go Programming Language\n\nSource: https://reddit.com/r/golang\n\n" +
+					"- Small Projects by u/AutoModerator: https://www.reddit.com/r/golang/comments/1vxc255/small_projects/\n",
+				"- Excessive nil pointer checks in Go by u/ynotvim: " +
+					"https://www.reddit.com/r/golang/comments/1vx8uvc/excessive_nil_pointer_checks_in_go/",
+			},
+		},
+		{
+			name: "Feed when the API refuses the credentials", url: threadURL, clientID: "wrong-id", clientSecret: "wrong-secret",
+			answers: map[string]answer{threadFeedURL: threadFeed},
+			want:    []string{"# Small Projects\n"},
+		},
+		{
+			name: "Failure does not show the credentials", url: threadURL, clientID: "wrong-id", clientSecret: "wrong-secret",
+			want:   []string{"# Error fetching " + threadURL, "Tier 1", "401", "Tier 2", "404"},
+			reject: []string{"wrong-id", "wrong-secret"},
+		},
+		{
+			name: "Bot walls with status 200", url: threadURL, clientID: "right-id", clientSecret: "right-secret",
+			answers: map[string]answer{threadAPIURL: {200, wall}, threadFeedURL: {200, wall}},
+			want:    []string{"# Error fetching " + threadURL, "json", "a feed", "network-security block"},
+			reject:  []string{"<"},
+		},
+		{
+			name: "Bot wall with status 403", url: threadURL,
+			answers: map[string]answer{threadFeedURL: {403, wall}},
+			want: []string{
+				"# Error fetching " + threadURL, "PROWLER_REDDIT_CLIENT_ID, PROWLER_REDDIT_CLIENT_SECRET", "network-security block",
+			},
+			reject: []string{"<"},
+		},
+		{
+			name: "Feed of a page that does not exist", url: "https://www.reddit.com/r/absent/",
+			answers: map[string]answer{"https://www.reddit.com/r/absent/.rss": {200, readTestdata(t, "reddit-rss-notfound.rss")}},
+			want:    []string{"# Error fetching https://www.reddit.com/r/absent/"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := (redditAdapter{}).Matches(tt.url); got != tt.want {
-				t.Errorf("redditAdapter{}.Matches(%q) = %v; want %v", tt.url, got, tt.want)
+			startFreshReddit(t, tt.clientID, tt.clientSecret)
+			answerPage := answerFrom(tt.answers)
+			f := redditFetcher(t, func(req *http.Request) (*http.Response, error) {
+				// Reddit limits a request that poses as a browser much harder.
+				if got := req.Header.Get("User-Agent"); got != "prowler/1.0" {
+					t.Errorf("User-Agent for %s = %q; want %q", req.URL, got, "prowler/1.0")
+				}
+				if req.URL.String() == "https://www.reddit.com/api/v1/access_token" {
+					id, secret, _ := req.BasicAuth()
+					token := answer{401, `{"error": "invalid_grant"}`}
+					if id == "right-id" && secret == "right-secret" {
+						token = answer{200, `{"access_token": "right-token", "expires_in": 3600}`}
+					}
+					return answerFrom(map[string]answer{req.URL.String(): token})(req)
+				}
+				if req.URL.Host == "oauth.reddit.com" && req.Header.Get("Authorization") != "bearer right-token" {
+					return answerFrom(nil)(req)
+				}
+				return answerPage(req)
+			})
+
+			got := fetchPage(context.Background(), f, tt.url)
+			for _, want := range tt.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("got %q; want %q in it", got, want)
+				}
+			}
+			for _, reject := range tt.reject {
+				if strings.Contains(got, reject) {
+					t.Errorf("got %q; want no %q in it", got, reject)
+				}
 			}
 		})
 	}
 }
 
-func TestRedditAdapterFetch(t *testing.T) {
-	const url = "https://www.reddit.com/r/golang/comments/1vxc255/small_projects/"
+func TestRedditFeedRequestsKeepToTheRateLimit(t *testing.T) {
+	listing := readTestdata(t, "reddit-listing.rss")
 
-	// fatalBrowser fails the test the moment f.browser is invoked, proving
-	// redditAdapter.Fetch never falls through to the generic
-	// headless-browser cascade on any path exercised in this function.
-	fatalBrowser := func(t *testing.T) func(context.Context, string) (string, bool) {
-		return func(context.Context, string) (string, bool) {
-			t.Fatal("redditAdapter.Fetch must never call f.browser")
-			return "", false
-		}
+	// reset is the x-ratelimit-reset header of a response, and an empty one is left out.
+	type response struct {
+		status int
+		reset  string
 	}
+	// Each request gets the next response, and any request after those the last one.
+	tests := []struct {
+		name         string
+		pages        int
+		responses    []response
+		wantTimes    []time.Duration
+		wantFailures int
+	}{
+		{
+			"Pages fetched at once wait for each other", 3,
+			[]response{{429, "12.3"}, {200, "3"}, {200, ""}, {200, ""}},
+			[]time.Duration{0, 13 * time.Second, 16 * time.Second, 76 * time.Second}, 0,
+		},
+		{
+			"The third refusal is the last", 1,
+			[]response{{429, "1"}},
+			[]time.Duration{0, time.Second, 2 * time.Second}, 1,
+		},
+		{
+			"Waits of more than five minutes together are given up", 1,
+			[]response{{429, "151"}, {429, "150"}},
+			[]time.Duration{0, 151 * time.Second}, 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				startFreshReddit(t, "", "")
+				start := time.Now()
+				var mu sync.Mutex
+				var times []time.Duration
+				f := redditFetcher(t, func(*http.Request) (*http.Response, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					next := tt.responses[min(len(times), len(tt.responses)-1)]
+					times = append(times, time.Since(start))
+					header := http.Header{}
+					if next.reset != "" {
+						header.Set("x-ratelimit-reset", next.reset)
+					}
+					return &http.Response{StatusCode: next.status, Header: header, Body: io.NopCloser(strings.NewReader(listing))}, nil
+				})
 
-	t.Run("credentials_absent_tier2_succeeds", func(t *testing.T) {
-		stubRedditRSSLimiter(t)
-		t.Setenv(redditClientIDEnv, "")
-		t.Setenv(redditClientSecretEnv, "")
-		t.Cleanup(func() { redditTokens.reset() })
-
-		body := readTestdataFile(t, "reddit-thread.rss")
-		wantURL, err := redditRSSURL(url)
-		if err != nil {
-			t.Fatalf("redditRSSURL() error = %v", err)
-		}
-
-		f := stubResponses(t, map[string]*http.Response{
-			wantURL: htmlResponse(body),
-		}, fatalBrowser(t))
-
-		out, handled := (redditAdapter{}).Fetch(context.Background(), f, url)
-		if !handled {
-			t.Fatalf("redditAdapter{}.Fetch() handled = false; want true")
-		}
-		if !strings.Contains(out, "This is the weekly thread for Small Projects.") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want the post text", out)
-		}
-		if !strings.Contains(out, "Pingularity") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want the comment text", out)
-		}
-	})
-
-	t.Run("both_tiers_fail_reports_handled_true_naming_both_tiers", func(t *testing.T) {
-		stubRedditRSSLimiter(t)
-		t.Setenv(redditClientIDEnv, "id")
-		t.Setenv(redditClientSecretEnv, "secret")
-		t.Cleanup(func() { redditTokens.reset() })
-		redditTokens.reset()
-
-		respond := func(req *http.Request) (*http.Response, error) {
-			if req.URL.String() == redditTokenURL {
-				return tokenResponse(200, `{"access_token":"tok-both-fail","expires_in":3600}`), nil
-			}
-			// Both the OAuth thread request (oauth.reddit.com) and the .rss
-			// request land on this same non-2xx branch.
-			return &http.Response{StatusCode: 500, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("boom"))}, nil
-		}
-		f := fetcher{do: respond, browser: fatalBrowser(t)}
-
-		out, handled := (redditAdapter{}).Fetch(context.Background(), f, url)
-		if !handled {
-			t.Fatalf("redditAdapter{}.Fetch() handled = false; want true even when every tier fails")
-		}
-		if !strings.HasPrefix(out, "# Error fetching ") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want it to start with \"# Error fetching \"", out)
-		}
-		if !strings.Contains(out, "Tier 1") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want it to name Tier 1", out)
-		}
-		if !strings.Contains(out, "Tier 2") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want it to name Tier 2", out)
-		}
-	})
-
-	t.Run("credentials_absent_tier2_also_fails", func(t *testing.T) {
-		stubRedditRSSLimiter(t)
-		t.Setenv(redditClientIDEnv, "")
-		t.Setenv(redditClientSecretEnv, "")
-		t.Cleanup(func() { redditTokens.reset() })
-
-		var tokenRequestIssued bool
-		respond := func(req *http.Request) (*http.Response, error) {
-			if req.URL.String() == redditTokenURL {
-				tokenRequestIssued = true
-			}
-			return &http.Response{StatusCode: 500, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("boom"))}, nil
-		}
-		f := fetcher{do: respond, browser: fatalBrowser(t)}
-
-		out, handled := (redditAdapter{}).Fetch(context.Background(), f, url)
-		if !handled {
-			t.Fatalf("redditAdapter{}.Fetch() handled = false; want true")
-		}
-		if tokenRequestIssued {
-			t.Errorf("redditAdapter{}.Fetch() issued a token request despite missing credentials")
-		}
-		if !strings.Contains(out, redditClientIDEnv) || !strings.Contains(out, redditClientSecretEnv) {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want it to name both %s and %s", out, redditClientIDEnv, redditClientSecretEnv)
-		}
-	})
-
-	t.Run("credentials_present_oauth_tier_succeeds_tier2_never_requested", func(t *testing.T) {
-		stubRedditRSSLimiter(t)
-		t.Setenv(redditClientIDEnv, "id")
-		t.Setenv(redditClientSecretEnv, "secret")
-		t.Cleanup(func() { redditTokens.reset() })
-		redditTokens.reset()
-
-		threadJSON := readTestdataFile(t, "reddit-thread.json")
-		wantThreadURL, err := redditOAuthURL(url)
-		if err != nil {
-			t.Fatalf("redditOAuthURL() error = %v", err)
-		}
-
-		f := fetcher{
-			do: func(req *http.Request) (*http.Response, error) {
-				switch req.URL.String() {
-				case redditTokenURL:
-					return tokenResponse(200, `{"access_token":"tok-oauth-succeeds","expires_in":3600}`), nil
-				case wantThreadURL:
-					return htmlResponse(threadJSON), nil
-				default:
-					t.Fatalf("unexpected request URL: %s (tier 2 must not be requested when tier 1 succeeds)", req.URL.String())
-					return nil, nil
+				got := fetchPages(context.Background(), f, slices.Repeat([]string{"https://www.reddit.com/r/golang/"}, tt.pages))
+				if !slices.Equal(times, tt.wantTimes) {
+					t.Errorf("requests were sent after %v; want %v", times, tt.wantTimes)
 				}
-			},
-			browser: fatalBrowser(t),
-		}
-
-		out, handled := (redditAdapter{}).Fetch(context.Background(), f, url)
-		if !handled {
-			t.Fatalf("redditAdapter{}.Fetch() handled = false; want true")
-		}
-		if !strings.Contains(out, "What is the idiomatic way to handle errors in Go?") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want the OAuth thread's post title", out)
-		}
-	})
-
-	t.Run("credentials_present_oauth_tier_fails_tier2_succeeds", func(t *testing.T) {
-		stubRedditRSSLimiter(t)
-		t.Setenv(redditClientIDEnv, "id")
-		t.Setenv(redditClientSecretEnv, "secret")
-		t.Cleanup(func() { redditTokens.reset() })
-		redditTokens.reset()
-
-		body := readTestdataFile(t, "reddit-thread.rss")
-		wantURL, err := redditRSSURL(url)
-		if err != nil {
-			t.Fatalf("redditRSSURL() error = %v", err)
-		}
-
-		f := fetcher{
-			do: func(req *http.Request) (*http.Response, error) {
-				switch req.URL.String() {
-				case redditTokenURL:
-					return tokenResponse(200, `{"access_token":"tok-oauth-fails","expires_in":3600}`), nil
-				case wantURL:
-					return htmlResponse(body), nil
-				default:
-					return &http.Response{StatusCode: 500, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("boom"))}, nil
+				if failures := strings.Count(got, "# Error fetching"); failures != tt.wantFailures {
+					t.Errorf("%d pages failed; want %d", failures, tt.wantFailures)
 				}
-			},
-			browser: fatalBrowser(t),
-		}
-
-		out, handled := (redditAdapter{}).Fetch(context.Background(), f, url)
-		if !handled {
-			t.Fatalf("redditAdapter{}.Fetch() handled = false; want true")
-		}
-		if !strings.Contains(out, "This is the weekly thread for Small Projects.") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want the tier-2 post text", out)
-		}
-		if !strings.Contains(out, "Pingularity") {
-			t.Errorf("redditAdapter{}.Fetch() out = %q; want the tier-2 comment text", out)
-		}
-	})
-
-	t.Run("no_request_ever_goes_to_an_old_reddit_host", func(t *testing.T) {
-		stubRedditRSSLimiter(t)
-		t.Setenv(redditClientIDEnv, "")
-		t.Setenv(redditClientSecretEnv, "")
-		t.Cleanup(func() { redditTokens.reset() })
-
-		body := readTestdataFile(t, "reddit-thread.rss")
-		wantURL, err := redditRSSURL(url)
-		if err != nil {
-			t.Fatalf("redditRSSURL() error = %v", err)
-		}
-
-		respond := func(req *http.Request) (*http.Response, error) {
-			if strings.Contains(req.URL.Host, "old.reddit.com") {
-				t.Fatalf("unexpected request to an old.reddit.com host: %s", req.URL.String())
-			}
-			if req.URL.String() == wantURL {
-				return htmlResponse(body), nil
-			}
-			return &http.Response{StatusCode: 500, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("boom"))}, nil
-		}
-		f := fetcher{do: respond, browser: fatalBrowser(t)}
-
-		if _, handled := (redditAdapter{}).Fetch(context.Background(), f, url); !handled {
-			t.Fatalf("redditAdapter{}.Fetch() handled = false; want true")
-		}
-	})
+			})
+		})
+	}
 }

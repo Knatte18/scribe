@@ -31,10 +31,6 @@ const (
 	redditTokenSafetyMargin = 60 * time.Second
 )
 
-// timeNow reads the clock.
-// It is a variable so that the clock can be replaced.
-var timeNow = time.Now
-
 // redditCredentials returns the Reddit app's credentials from the environment.
 // missing names each environment variable that is unset or blank, and is empty when both credentials are there.
 func redditCredentials() (clientID, clientSecret string, missing []string) {
@@ -72,21 +68,13 @@ type redditTokenCache struct {
 // redditTokens is the token cache of the whole process.
 var redditTokens = &redditTokenCache{}
 
-// reset empties the cache.
-func (c *redditTokenCache) reset() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.token = ""
-	c.expiresAt = time.Time{}
-}
-
 // get returns a valid OAuth token for the credentials, a new one only when the cache holds none.
 // Concurrent callers share one token request.
 func (c *redditTokenCache) get(ctx context.Context, f fetcher, clientID, clientSecret string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.token != "" && timeNow().Before(c.expiresAt) {
+	if c.token != "" && time.Now().Before(c.expiresAt) {
 		return c.token, nil
 	}
 
@@ -96,7 +84,7 @@ func (c *redditTokenCache) get(ctx context.Context, f fetcher, clientID, clientS
 	}
 
 	c.token = token
-	c.expiresAt = timeNow().Add(lifetime - redditTokenSafetyMargin)
+	c.expiresAt = time.Now().Add(lifetime - redditTokenSafetyMargin)
 	return c.token, nil
 }
 

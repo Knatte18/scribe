@@ -1,92 +1,46 @@
-// outfile_test.go tests slug derivation and unique output-file creation.
-// All cases run against in-memory strings or a temp directory — no network, no subprocess, no git.
+// outfile_test.go tests where fetched content is written.
 
 package main
 
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"sync"
 	"testing"
 )
 
-func TestSlugForURL(t *testing.T) {
+// The test is not parallel, because it changes the working directory.
+func TestWriteOutputMakesANewFileInTheScratchDirectory(t *testing.T) {
+	directory := t.TempDir()
+	t.Chdir(directory)
+
 	tests := []struct {
-		name string
-		raw  string
-		want string
+		url        string
+		wantPrefix string
 	}{
-		{"host_and_path", "https://www.example.com/some/Path", "www-example-com-some"},
-		{"non_alnum_collapse", "https://example.com/a!!b--c", "example-com-a-b-c"},
-		{"host_only_no_path", "https://example.com", "example-com"},
-		{"truncated_to_40_chars", "https://" + strings.Repeat("a", 60) + ".com/x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
-		{"empty_input", "", "page"},
-		{"unparseable_url", "http://[::1]:namedport", "page"},
+		{"https://www.Example.com/Some/Path", "prowler-www-example-com-some-"},
+		{"https://www.Example.com/Some/Path", "prowler-www-example-com-some-"},
+		{"https://example.com/..%2F..%2Foutside", "prowler-example-com-"},
+		{"../../outside", "prowler-page-"},
+		{"https://" + strings.Repeat("a", 300) + ".com/", "prowler-" + strings.Repeat("a", 40) + "-"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := slugForURL(tt.raw)
-			if got != tt.want {
-				t.Errorf("slugForURL(%q) = %q; want %q", tt.raw, got, tt.want)
-			}
-			if len(got) > 40 {
-				t.Errorf("slugForURL(%q) length = %d; want <= 40", tt.raw, len(got))
-			}
-		})
-	}
-}
-
-func TestWriteOutput(t *testing.T) {
-	t.Chdir(t.TempDir())
-
-	const concurrency = 20
-	paths := make([]string, concurrency)
-	var wg sync.WaitGroup
-	for i := range concurrency {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			p, err := writeOutput("https://example.com/thing", "hello world")
-			if err != nil {
-				t.Errorf("writeOutput() error = %v", err)
-				return
-			}
-			paths[i] = p
-		}(i)
-	}
-	wg.Wait()
-
-	// Every concurrent call must produce a distinct absolute path; a
-	// collision would mean two callers silently overwrote each other's
-	// output, which os.CreateTemp's random suffix exists to prevent.
-	seen := make(map[string]bool, concurrency)
-	namePattern := regexp.MustCompile(`^prowler-example-com-thing-.+\.md$`)
-	for _, p := range paths {
-		if p == "" {
-			continue
-		}
-		if seen[p] {
-			t.Errorf("writeOutput() produced duplicate path %q", p)
-		}
-		seen[p] = true
-
-		if !filepath.IsAbs(p) {
-			t.Errorf("writeOutput() path %q is not absolute", p)
-		}
-
-		base := filepath.Base(p)
-		if !namePattern.MatchString(base) {
-			t.Errorf("writeOutput() basename %q does not match %s", base, namePattern)
-		}
-
-		content, err := os.ReadFile(p)
+	paths := make([]string, len(tests))
+	for i, tt := range tests {
+		path, err := writeOutput(tt.url, "content "+string(rune('a'+i)))
 		if err != nil {
-			t.Fatalf("ReadFile(%q) error = %v", p, err)
+			t.Fatalf("writeOutput(%q): %v", tt.url, err)
 		}
-		if string(content) != "hello world" {
-			t.Errorf("file %q content = %q; want %q", p, content, "hello world")
+		if filepath.Dir(path) != filepath.Join(directory, ".scratch") || !strings.HasPrefix(filepath.Base(path), tt.wantPrefix) {
+			t.Errorf("writeOutput(%q) = %q; want a file in .scratch that starts with %q", tt.url, path, tt.wantPrefix)
+		}
+		paths[i] = path
+	}
+
+	// Read after the last write, since a later file could have replaced an earlier one.
+	for i, path := range paths {
+		content, err := os.ReadFile(path)
+		if want := "content " + string(rune('a'+i)); err != nil || string(content) != want {
+			t.Errorf("%s holds %q, %v; want %q", path, content, err, want)
 		}
 	}
 }

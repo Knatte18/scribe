@@ -92,12 +92,12 @@ Without `curl`, it goes straight to `gh api`.
 
 None of these contacts a site, but the first build downloads the Go modules.
 
-- `go test -count=1 ./...` in this directory tests the fetcher and, except on Windows, the repository's `update-plugins.sh`.
-  It needs a checkout of the repository, `jq` and `rsync`.
-  `-count=1` is needed because Go's test cache does not notice a change to `update-plugins.sh`,
-  which lies outside the module.
-- The `*selftest.sh` files in `scripts/` test the scripts.
-  Those for the GitHub scripts need `jq`.
+- `go test -count=1 ./...` in this directory tests the fetcher, the GitHub scripts and,
+  except on Windows, the repository's `update-plugins.sh`.
+  It runs the real `bash`, `gh` and `curl` against a local server, and Chrome when there is one.
+  The test of `update-plugins.sh` needs a checkout of the repository, `jq` and `rsync`.
+  `-count=1` is needed because Go's test cache does not notice a change to the shell scripts.
+- `scripts/selftest.sh` tests `scripts/run.sh`.
 
 ## License
 
