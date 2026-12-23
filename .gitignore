@@ -1,9 +1,3 @@
-# prowler plugin: build-on-first-run binary + its build lock, and a loose binary
-# from a plain `go build ./...` in plugins/prowler — never committed
-# (the nested go.mod/go.sum are source and stay committed).
-plugins/prowler/bin/
-plugins/prowler/prowler
-
 # examples: what building and testing them leaves behind.
 # The Go example writes only a test binary, and only on request.
 examples/golang/*.test

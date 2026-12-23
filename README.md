@@ -22,19 +22,16 @@ asks the agent to load `scribe:conversation` and `scribe:prose`.
 It prints nothing when the `SCRIBE_NO_SESSION_REMINDER` environment variable is non-empty;
 set it, for example to `1`, if you load the skills another way.
 
-The marketplace also carries `prowler` (`/plugin install prowler@scribe`).
-It fetches pages that `WebFetch` cannot read, such as bot-blocked or JS-rendered ones, as markdown,
-and it searches and reads GitHub repositories without cloning them.
-[plugins/prowler/README.md](plugins/prowler/README.md) says what it needs.
+The `prowler` plugin has moved to [toolbox](https://github.com/Knatte18/toolbox).
+Install it with `/plugin marketplace add Knatte18/toolbox` and `/plugin install prowler@toolbox`,
+and remove the old one with `/plugin uninstall prowler@scribe`.
 
 ## Deploying an edit
 
 Run `./update-plugins.sh` (`update-plugins.ps1` on Windows) after changing a plugin.
 It mirrors each installed plugin's source into the cache directory
 that `~/.claude/plugins/installed_plugins.json` records for it, and skips a plugin that is not installed.
-It leaves out a plugin's top-level `bin/` and deletes the installed one,
-so the first `prowler` run after a deploy builds the new source.
-Keep no source in such a `bin/`: it is never deployed.
+It leaves out a plugin's top-level `bin/` and deletes the installed one, so keep no source there.
 The shell script needs `jq` and `rsync`.
 
 Never bump a plugin's version.
