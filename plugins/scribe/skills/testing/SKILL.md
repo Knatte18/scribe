@@ -40,7 +40,6 @@ A project's own `CLAUDE.md` wins over any rule here, such as a cap on the number
   Delete the others, also when nothing replaces them.
   That a case failed once is no reason by itself to keep its test.
 - Extend the broad test and delete the narrow ones in the same change.
-- For each costly mistake the tests must guard, break that line, see a test fail, and restore the line.
 - List each removed test in the change description, with the test that now covers it or why it needs none.
 
 ## Assertions
