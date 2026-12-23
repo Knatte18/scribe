@@ -260,8 +260,9 @@ func formatRedditListing(feed redditAtomFeed, sourceURL string) string {
 // Reddit allows about one request per 60 seconds from one IP address,
 // and says in the x-ratelimit-reset header of every response how many seconds are left.
 const (
-	// redditRSSMinSpacing is the wait between requests when a response does not say how long to wait.
-	// It is no lower bound on what a response does say.
+	// redditRSSMinSpacing is the wait between requests when a response does not say how long to wait,
+	// or has status 429 and still says 0 seconds.
+	// It is no lower bound on any other wait a response names.
 	redditRSSMinSpacing = 60 * time.Second
 	// redditRSSMaxWait bounds all the waiting for one feed together, retries included.
 	redditRSSMaxWait = 5 * time.Minute
@@ -349,17 +350,21 @@ func (l *redditRSSLimiter) pace(ctx context.Context, deadline time.Time, rawURL 
 	return redditRSSWait(ctx, wait)
 }
 
-// record sets when the next request is allowed, from the headers of the response just received.
-func (l *redditRSSLimiter) record(headers http.Header) {
-	l.nextAllowed = time.Now().Add(redditRSSResetDelay(headers))
+// record sets when the next request is allowed, from resp, the response just received.
+func (l *redditRSSLimiter) record(resp *http.Response) {
+	l.nextAllowed = time.Now().Add(redditRSSResetDelay(resp))
 }
 
-// redditRSSResetDelay returns how long a response's headers say to wait before the next request, in whole seconds.
-// It is the default spacing when they do not say.
-func redditRSSResetDelay(headers http.Header) time.Duration {
+// redditRSSResetDelay returns how long to wait after resp before the next request, in whole seconds.
+// It is the default spacing when resp does not say, or has status 429 and says 0 seconds.
+func redditRSSResetDelay(resp *http.Response) time.Duration {
 	// Reddit writes its other rate limit headers with decimals, such as "0.0".
-	seconds, err := strconv.ParseFloat(headers.Get("x-ratelimit-reset"), 64)
+	seconds, err := strconv.ParseFloat(resp.Header.Get("x-ratelimit-reset"), 64)
 	if err != nil || seconds < 0 {
+		return redditRSSMinSpacing
+	}
+	// Reddit sometimes refuses a request with a reset of 0, and refuses one sent right after it too.
+	if seconds == 0 && resp.StatusCode == http.StatusTooManyRequests {
 		return redditRSSMinSpacing
 	}
 	return time.Duration(math.Ceil(seconds)) * time.Second
@@ -391,14 +396,14 @@ func fetchRedditRSSFeed(ctx context.Context, f fetcher, rawURL string) (redditAt
 		if err != nil {
 			return redditAtomFeed{}, err
 		}
-		redditRSSLimit.record(resp.Header)
+		redditRSSLimit.record(resp)
 
 		// Reddit's 429 has an empty body, so only the status shows it.
 		if resp.StatusCode != http.StatusTooManyRequests {
 			return redditFeedFromResponse(resp.StatusCode, body, rawURL)
 		}
 		if attempt == redditRSSMaxAttempts {
-			resetSeconds := redditRSSResetDelay(resp.Header).Seconds()
+			resetSeconds := redditRSSResetDelay(resp).Seconds()
 			return redditAtomFeed{}, fmt.Errorf("reddit rss request returned status 429, reset in %.0fs", resetSeconds)
 		}
 	}

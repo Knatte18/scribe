@@ -178,6 +178,11 @@ func TestRedditFeedRequestsKeepToTheRateLimit(t *testing.T) {
 			[]time.Duration{0, 13 * time.Second, 16 * time.Second, 76 * time.Second}, 0,
 		},
 		{
+			"A reset of 0 seconds means a full wait after a 429 and none after a success", 2,
+			[]response{{429, "0"}, {200, "0"}},
+			[]time.Duration{0, time.Minute, time.Minute}, 0,
+		},
+		{
 			"The third refusal is the last", 1,
 			[]response{{429, "1"}},
 			[]time.Duration{0, time.Second, 2 * time.Second}, 1,
