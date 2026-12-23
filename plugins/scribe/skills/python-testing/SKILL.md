@@ -1,40 +1,23 @@
 ---
 name: python-testing
-description: Testing conventions for Python projects. Use when writing tests.
+description: Python rules on top of testing, for pytest — parametrized tests, fixtures, DataFrames. Load before writing or reviewing Python tests.
 ---
 
-# Testing Skill
+# Python Testing Skill
 
-Testing conventions for Python projects using pytest.
+Load `testing` first.
 
----
+## Layout
 
-## General Principles
+- Use pytest, with plain `assert` and test functions.
+  Write a test class only to share fixtures.
+- Mirror the source tree under `tests/`: `src/foo/bar.py` is tested in `tests/foo/test_bar.py`.
+- Share setup through `@pytest.fixture`, and look in `conftest.py` for an existing fixture first.
+  Give a fixture a wider scope than one function only when its setup is slow.
 
-See `scribe:testing` for language-agnostic rules (assertion strictness, mock discipline, naming).
+## Table tests
 
----
-
-## Framework: pytest
-
-### Naming
-
-- Test files: `test_<module>.py`
-- Test functions: `test_<behavior_description>()`
-- No test classes unless grouping is needed for shared fixtures.
-
-### Fixtures over setup
-
-- Use `@pytest.fixture` for shared setup.
-  Avoid `setup_method` / `teardown_method`.
-- Prefer function-scoped fixtures (the default).
-  Use broader scopes (`session`, `module`) only when setup is expensive.
-- Use `tmp_path` for temporary files instead of manual cleanup.
-
-### Parametrize for variants
-
-- Use `@pytest.mark.parametrize` when testing the same logic with different inputs.
-- Keep parameter lists readable — one tuple per line.
+Write cases that share setup and check with `parametrize`:
 
 ```python
 @pytest.mark.parametrize("input_value, expected", [
@@ -42,46 +25,17 @@ See `scribe:testing` for language-agnostic rules (assertion strictness, mock dis
     (1, "one"),
     (-1, "negative"),
 ])
-def test_classify_number(input_value, expected):
+def test_classifies_number_by_sign(input_value, expected):
     assert classify(input_value) == expected
 ```
 
-### Assertions
+## Assertions
 
-- Use plain `assert` statements.
-  No assertion libraries needed.
-- Compare exact values: `assert result == expected`, not `assert result` or `assert expected in result`.
-- For floating point: `assert result == pytest.approx(expected)`.
-- For exceptions: `with pytest.raises(ValueError, match="specific message")`.
+- Compare floats with `pytest.approx`.
+- Expect an exception with `pytest.raises(ValueError, match="...")`.
+- Compare DataFrames with `pd.testing.assert_frame_equal` and arrays with `np.testing.assert_allclose`.
 
-### DataFrame assertions
+## Data
 
-- For pandas DataFrames, use `pd.testing.assert_frame_equal(result, expected)`.
-- For numpy arrays, use `np.testing.assert_array_almost_equal(result, expected)`.
-- When comparing DataFrame subsets, be explicit about columns and index: `assert list(df.columns) == [...]`.
-
-### Data-heavy tests
-
-- For tests that need real-looking data, construct small representative DataFrames inline rather than loading from files.
-- When integration tests require data loading, use `pytest.mark.skip` with a descriptive reason if the data source is unavailable.
-- Sample large datasets for speed: `df.sample(N).reset_index(drop=True)`.
-
-### Project layout
-
-- Tests live in a `tests/` directory at the project root, mirroring the source structure.
-- Each source module `src/foo/bar.py` has a corresponding `tests/foo/test_bar.py`.
-
-### conftest.py discovery
-
-- Root `conftest.py` (in `tests/` or project root): shared fixtures available to all tests.
-- Subdirectory `conftest.py` files: scoped fixtures for that directory tree.
-- Before writing new fixtures, check existing `conftest.py` files for reusable fixtures — avoid duplication.
-
-### Conventions to specify per project
-
-- Test directory path (if not `tests/`)
-- Fixture sharing strategy (conftest.py locations)
-- Integration test markers and how to run them separately
-- Coverage requirements (if any)
-
-<!-- Project-specific testing configuration goes here -->
+- Write a small DataFrame in the test itself instead of loading a file.
+- Put temporary files in `tmp_path`.

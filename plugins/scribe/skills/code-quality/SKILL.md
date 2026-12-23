@@ -1,157 +1,114 @@
 ---
 name: code-quality
-description: Strict, clean code guidelines, including comments and docstrings — naming, function length, abstraction, error handling, file organization, and comment content. Use before editing code.
+description: Rules for code and its comments in every language — boundaries, abstraction, naming, function length, errors, files, docstrings, comments, and checks before you are done. Load before editing code.
 ---
 
 # Code Quality Skill
 
-Code and its comments are one craft.
-Language-agnostic.
-Pairs with `testing` (test structure) and `prose` (writing style for the comments this skill governs the content of).
-Per-language skills (e.g. `golang-comments`) apply the Comments section below with language-specific mechanics — placement, docstring syntax, naming idioms.
+Load `prose` first; it says how to write the text of a comment.
+A project's own `CLAUDE.md` wins over any rule here.
 
----
+## Boundaries
 
-## Validate at boundaries, trust everything internal
-
-- Validate outside data at the trust boundary, and only there:
-  user input, command-line arguments, config files, network responses, another process's output and an agent's input.
-  Never re-validate an invariant already guaranteed by the type system, a constructor, or a caller.
-- Let internal errors propagate.
-  Wrap only where the call site acts on the added context, or where crossing an API boundary requires translation — never "just in case."
-- Don't handle scenarios that can't happen.
-  No fallback branch, no nil check, no default case for a state the code's own guarantees already rule out.
-- No backwards-compatibility shims for internal code.
-  No feature flags, no `_old`/`_v2` duplication — change the call sites.
-  If something is unused, delete it.
-
-## Abstraction discipline (YAGNI)
-
-- Don't extract a helper, interface, or config knob until two real call sites need it,
-  or the extraction is required to make the one call site correct.
-  Splitting a function that does too much needs no second call site (see Function length, below).
-- Three similar lines beat a premature abstraction.
-- Don't design for a requirement that hasn't been asked for.
-- No half-finished implementations.
-  If scope grows mid-task, finish the current piece before starting the next.
-
-## Naming
-
-**The principle:** if a reader cannot tell what something does without opening it, it is not finished.
-
-- Full, descriptive names.
-  No abbreviations, except an established domain term already defined elsewhere in the codebase.
-- Encode the operation and its inputs/outputs — not a generic verb.
-  A reader should know what data is produced and from what inputs without reading the implementation.
-  - Weak: `process_data`, `build_index`, `get_results`, `transform`, `run`, `handle`
-  - Strong: `create_pressure_map_from_sensor_readings`, `find_frost_nights_in_temperature_log`
-- Can't name it precisely on the first attempt?
-  It's doing too much — split it.
-- No file, module or package is named `utils`, `helpers`, `common`, `misc` or the like.
-  Name it for the concept it owns.
-  A function that fits no such file belongs beside its caller.
-
-## Function length
-
-- Consider a split when a function you add or change is longer than 60 lines.
-  A lint or a reviewer may point at such a function.
-  The answer is a split, or the reason its parts cannot be named;
-  the count alone never blocks.
-- What decides is whether the parts can be named, not the count:
-  a long table or a flat `switch` can stay.
-- Split by what each part does, so each gets a precise name and a docstring of its own.
-  Cutting a function into `step1` and `step2` is no split.
-- A docstring that has to list steps is a sign that the function needs a split, whatever its length.
-- Leave long functions your change does not touch as they are.
-
-## Errors and control flow
-
-- Panic or raise for an impossible state only where the language forces a branch for it,
-  such as after a switch over a closed set.
-  Add no check to reach one.
-- Fail informative on operational errors — malformed outside data, an unavailable dependency.
-  Return or raise something the caller can act on, and never swallow one.
-- No code path for something the code's own guarantees already prevent.
-- Fix a defect at its source; don't band-aid the symptom.
-  A NaN or similar invalid result from your own logic usually means an upstream bug — division by zero, an unhandled edge case — not a state to tolerate.
-  Trace back and fix the defect;
-  don't add a check that special-cases the invalid output as if it were expected.
-  This is about bugs in your own logic, not boundary validation of untrusted external input — that's the separate rule above.
+- Validate outside data where it enters, and only there:
+  user input, command-line arguments, config files, network responses, output of other processes and input from an agent.
+- Trust everything inside: never check again what a type, a constructor or a caller already guarantees.
 - Make the signature strict, so that wrong use is hard to write.
-  Wrong use is the caller's fault: write no guard and no test for it in any API, public ones included.
-  Leave existing guards your change does not touch as they are.
+  Wrong use is the caller's fault: write no guard and no test for it, in public APIs too.
+- Leave existing guards your change does not touch as they are.
 
-## File and module organization
+## Errors
 
-- Prefer editing an existing file that owns the relevant concern over creating a new one.
-- Split a file only when it holds two separate responsibilities.
-- One file, one owning concept.
+- When outside data is malformed or a dependency is unavailable, return or raise an error the caller can act on.
+  Never swallow it.
+- Let other errors pass through.
+  Wrap one only when a caller uses the added context, or when it leaves an API that promises its own error types.
+  A wrap keeps the original error.
+- Never add a check for a state that cannot happen.
+  Where the language forces a branch for one, such as after a switch over a closed set, panic or raise there.
+- Fix a defect where it starts.
+  When your own logic gives an invalid result, such as a NaN, find the cause; add no check that tolerates it.
 
-## Comments
+## Abstraction
 
-**The principle:** a function's name, signature and docstring together tell a reader everything they need to know:
-WHAT it does, and whether it is relevant to them.
-HOW it does it never belongs there.
+- Don't extract a helper, interface or config knob until two call sites need it.
+  A test that would otherwise be slow or random counts as the second, such as one that waits out a timeout.
+  Splitting a function that does too much needs no second call site.
+- Don't design for a requirement nobody has asked for.
+- When you change internal code, change its call sites in the same change.
+  Keep no old version beside the new one: no compatibility shim, no flag that switches back, no `_old` or `_v2` copy.
+- Delete the code your change leaves unused, and no other.
+- Finish the piece you are on before you start the next.
 
-This section covers what a comment may contain;
-see `prose` for how to write it — terse, no padding, no empty intensifiers, semantic line breaks.
+## Names
 
-### Docstrings
+- A reader can tell from the name alone what a function, type or file does.
+  Say what it does and to what, such as `find_frost_nights_in_temperature_log`.
+- Write whole words.
+  Abbreviate only a domain term the codebase already defines.
+- If no precise name fits a function, it does too much: split it.
+- Never name a file, module or package `utils`, `helpers`, `common` or `misc`.
+  Name it for its subject.
 
-A docstring is the comment that documents a function, type, file or package, whatever the language calls it.
+## Functions and files
 
-1. Every function, type and file has one, exported or not.
-   A docstring the language's tooling inherits from an interface or base member counts as the member's own,
-   unless the member adds behavior beyond that contract.
-2. It says WHAT: what goes in, what comes out and what it changes,
-   as far as the name and signature do not already say so.
-   For a type, it says what an instance represents and what always holds for it.
-   - What a caller must respect is stated as what goes in, such as "a whole number above zero",
-     never as the exception, error or panic that breaking it gives.
-   - It names a failure only when correct use can meet it,
-     and the signature does not show it or the caller must tell it apart from other failures.
-     The failure takes one short sentence.
-     Parsing outside text that may be malformed is correct use.
-3. It never says HOW: no steps, no order of work, no helper it calls.
-4. It never names another package, tool or process, and never says who calls it.
-   Nor does it name or compare with another symbol: no "unlike `X`", no "see also".
-   The names it may use are its own, those in its signature, a type's own members, the error of a failure item 2 admits,
-   and a standard-library or language contract it satisfies.
-5. Its length follows from that.
-   Look again at a docstring of more than 10 lines of text: it tells how, or the function does too much.
-6. When code changes, a docstring that breaks these rules is cut to fit them, not updated and kept.
-   Long comments in the surrounding code are no model for new ones.
+- When a function you add or change is longer than 60 lines, split it if each part can get a precise name.
+  If the parts cannot be named, as in a long table or a flat `switch`, keep it whole.
+  When a lint or a reviewer flags it, split it or answer with that reason.
+- Give each file one subject.
+  Put new code in the file that has its subject, and create a file only when none does.
+- Leave long functions and files your change does not touch as they are.
 
-**The test:** can the body of the function be rewritten, with the same behaviour, without touching the docstring?
-If yes, the docstring says WHAT.
-If the docstring has to change too, it says HOW.
+## Docstrings
 
-History, measurements, rejected alternatives and incidents belong in no docstring.
+A docstring is the comment that documents a function, type, constant, file or package.
+Name, signature and docstring together tell the reader everything needed to use the code right.
 
-**File headers** follow the same rules at file scope:
-header and filename together let a reader decide whether this is the right file, without opening it.
+- Every function, type and file has one, exported or not, and so does every exported constant.
+  A group of constants may share one.
+- A test function has none: its name says what is expected.
+- A member that inherits a docstring from an interface or a base has none of its own, unless it adds behavior.
+- Start with a verb in the third person, such as "Returns" or "Loads".
+  For a yes-or-no result, write "Reports whether …".
+- Say what goes in, what comes out and what changes, as far as the name and signature do not.
+  Write it in sentences, never as a list of parameters, results or errors.
+- Say what the caller must provide, such as "a whole number above zero".
+  Never say how the function can fail.
+- For a type, say what an instance represents and what always holds for it.
+- For a file, say enough that a reader can tell whether it is the right one.
+- For a package, say what it is for and what it offers.
+- Never say how the code works: no steps, no helpers.
+  If the body can be rewritten with the same behavior and the docstring still holds, it is right.
+- Name no other symbol, package, tool or process.
+  Allowed: the symbol itself, its signature, a type's members, and a standard-library or language contract it satisfies.
+- When a docstring passes 10 lines, cut every line that says how.
+  If it is still that long, split the function.
+- When you change a function whose docstring breaks these rules, rewrite the docstring.
 
-**Package and module docs** follow them too: what the package is for and what it offers.
-How its parts work together goes in a design doc, or nowhere when no reader needs it.
+## Comments inside a function
 
-### Comments inside a function
+- Default to none.
+  Write one only for a reason the code cannot show:
+  a hidden constraint, a workaround for a specific bug, or behavior that would surprise a reader.
+- Never say what the code does: split it into well-named functions instead.
 
-Default to no comment;
-names and structure carry the explanation.
-Write one only when the WHY is non-obvious: a hidden constraint, a subtle invariant, a workaround for a specific bug, behavior that would surprise a reader.
-Never comment WHAT the code does — refactor instead of narrating `for _, item := range items` as `// loop through items`.
-Code that seems to need many comments is a signal to decompose it into well-named functions.
+## All comments
 
-### Every comment
+- Never say who calls the code or how another package in the repository behaves.
+  A comment inside a function may name a constraint from outside the repository, such as a rule of the operating system.
+- Put a comment on its own line, above the code it describes.
+- Leave out history, measurements, rejected alternatives, and the current task, ticket or requester.
+- Delete commented-out code.
+- When you suppress a compiler or lint warning, name the rule and the reason, for one line only.
 
-**No callers, no other packages.**
-No comment, inline ones included, says who calls the code or how another package of the repository behaves.
-An inline WHY may still state a constraint from outside the repository that forces this line,
-such as a rule of the operating system or a tool.
+## Logging
 
-**No end-of-line comments.**
-Comments go on their own line, above the code they describe — never at the end of a code line.
-An aligned end-of-line comment in a grouped block forces every sibling line to realign (and shows up in the diff) whenever one identifier's length changes;
-an above-line comment avoids that.
+- Say what the message is about, such as "Uploading rainfall from station 42".
 
-Prohibited: commented-out code (delete it — version control has the history), edit-history comments ("added in v2"), referencing the current task/ticket/requester (belongs in the commit message), padding.
+## Before you are done
+
+- Build, test and lint with the project's own commands, and format the files you changed, no others.
+- Fix what fails, and never skip or disable a failing test.
+  If the fix goes beyond the task, stop and report it.
+- Never pipe these commands to `grep`, `head` or `tail`: the pipe hides a failure.
+- If a tool is missing, say which step you left out.

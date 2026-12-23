@@ -1,91 +1,82 @@
 ---
 name: testing
-description: Language-agnostic testing principles. Use when writing or reviewing tests.
+description: Rules for tests in every language — what to test, how much, assertions, time, isolation, fakes. Load before writing or reviewing tests.
 ---
 
 # Testing Skill
 
-Language-specific skills (e.g. `golang-testing`) build framework mechanics on top of these without restating them.
+Load `code-quality` first.
+A project's own `CLAUDE.md` wins over any rule here, such as a cap on the number of tests.
 
----
+## What to test
 
-## Coverage
+- Test what the code is for, with a few broad tests.
+- Give a single case a row or a test of its own only when it has failed before,
+  or when a mistake there is costly, such as lost data.
+  Any other case is caught by a broad test or goes untested.
+- When you review, report a missing test only for such a case.
+- Write cases that share setup and check as rows in one table test, not as tests of their own.
+- Test through the public surface: the exported API, the CLI or the files other code reads.
+  Never export a symbol only for a test.
+  Behavior the public surface cannot reach is dead code, or belongs in a module of its own.
+- Write no test for wrong use, for input the type system rules out,
+  or for the layout and wording of output only people read.
+- When code that does I/O also makes hard decisions, move the decisions into a module without I/O and test them there.
 
-- **Test behavior at the public surface.**
-  Assert observable outcomes at a module's exported API, CLI or file contract — not internal state, call sequence or each helper.
-  A correct refactor of the internals never breaks these tests.
-- **Test what something relies on.**
-  A test pins behavior that other code or a user relies on.
-  Output only a human reads, such as a rendered README or a board markdown file, gets no test of its layout or wording:
-  no goldens and no snapshots.
-  A wrong rendering shows at once and breaks nothing.
-  Tests of data that other code reads from such output, and tests of the file writing, stay.
-- **One test per area; extend before adding.**
-  Extend an existing table test or flow before writing a new top-level test:
-  a new case is a row or an assertion in the test that already covers its area,
-  and a new top-level test comes only when no test covers that area.
-  A bug fix adds a regression row or assertion;
-  a review finding adds a case only for a coverage gap, and otherwise corrects the wrong assertion.
-  Many items of one kind (error codes, commands, rules) share one table-driven test, not one test each.
-  A redundant test is a defect exactly as a missing one is:
-  a change that makes a test redundant deletes it in the same change.
-- **Cover paths in proportion to what a test costs.**
-  A cheap test, of pure code against in-memory fakes, covers its behavior's corners as rows or assertions:
-  error paths at trust boundaries, edge cases and negative cases.
-  An expensive test, with real processes, repositories, network or long setup, drives broad flows;
-  a corner gets its own row there only when it broke before or guards against data loss or corrupted state.
-  Neither covers inputs the type system rules out, nor wrong use of any API;
-  see `code-quality`'s Errors and control flow.
-- **Split a module that does I/O into a pure core and a thin shell** when its decisions have corners worth testing.
-  The core is a module of its own that decides what to do and has no I/O;
-  its tests run at its own public surface, and each corner is a row in its table tests.
-  The shell carries out the core's decisions and gets a few broad flow tests, one per family of effects.
-  A new effect, or a fix to one, extends its family's flow test instead of adding a test.
-- **A project's own test rules win** where they set a stricter test budget,
-  such as a cap on top-level tests or fixture setups per package that a test counts.
-- **Existing tests keep passing** under the project's full suite, or the subset its own rules prescribe.
+## When a change alters what the code does
+
+- Find the tests that reach that behavior before you write any.
+- Sort what they assert: still true, changed, or gone.
+  Leave the first, rewrite the second and delete the third in the same change.
+- The tests should read as if written for the code as it is now, not as the old tests with new ones beside them.
+- Put a case that needs a test in the test that covers its area, as a row or an assertion.
+  Add a new test only when none covers the area.
+- When you fix a bug, add the case that would have caught it the same way.
+
+## When the task is to clean up tests
+
+- Leave the production code alone, but delete code that only the tests used.
+- Keep a narrow test only when it alone guards a costly mistake.
+  Delete the others, also when nothing replaces them.
+  That a case failed once is no reason by itself to keep its test.
+- Extend the broad test and delete the narrow ones in the same change.
+- For each costly mistake the tests must guard, break that line, see a test fail, and restore the line.
+- List each removed test in the change description, with the test that now covers it or why it needs none.
 
 ## Assertions
 
-- Assert the specific value, shape and side effect; "something came back" is not a test.
-- Prefer exact equality to substring or truthiness checks: `result == "valid"`, not `"valid" in result`.
+- Assert the exact value, shape or side effect: `result == "valid"`.
 - Take the expected value from a literal, a worked example or the spec.
-  Never derive it by calling the code under test, a shared helper or the same formula:
-  such a test passes by construction and checks nothing.
+  Never compute it with the code under test or the same formula: such a test always passes.
 
-## Determinism, isolation and speed
+## Time and isolation
 
-- **No wall-clock, random or real-time dependence.**
-  Seed or freeze clocks and randomness;
-  a production interval, timeout or retry delay is injectable, and the test shortens it instead of waiting it out.
-  A test that passes only most of the time is a bug, not an acceptable flake.
-- **Fake the slow boundaries.**
-  Behavior testable against a fake or in-memory fixture is tested that way;
-  a real subprocess, database, network or external service is driven only by the few tests that pin that boundary itself.
-  Even those use a local, controlled instance, never live external state.
-- **Independent and parallel.**
-  A test passes alone and in any order, shares no mutable state, and is safe to run concurrently with the others unless it touches process-global state, which it names.
-- **Leave nothing behind.**
-  Teardown removes every file, socket and process the test created.
+- Depend on no real clock, randomness or live service.
+  Freeze the clock, seed the randomness, and use a local instance that the test controls.
+- Pass a timeout, interval or clock in as a parameter or option, never through a global, and shorten it in the test.
+- Wait for a signal from the code, such as a callback.
+  Poll with a deadline only when there is no signal, and never sleep for a fixed time.
+- Let every test pass alone, in any order and beside the others.
+  When a test changes state the whole process shares, restore it and don't run the test in parallel.
+- Remove every file, socket and process the test made.
+  Put temporary files in the test framework's own temporary directory.
 
-## TDD discipline
+## Fakes
 
-When TDD is specified:
+- Use the project's real code.
+  Fake only a slow or outside dependency, and prefer a small working fake to a mocking framework.
+- Run the real tool when it runs on the test machine, such as git or a compiler.
+  Never replace it with recorded output: a later change makes the recording wrong, and the test still passes.
+- A test may generate its own data, such as the input to an algorithm.
+- Assert on calls only for an outside dependency, never for the project's own code.
 
-1. **RED** — write the test, or the new row, first and see it fail.
-2. **GREEN** — write the minimum implementation that passes.
-3. **REFACTOR** — clean up with tests green.
+## Setup and names
 
-A test never seen failing confirms the implementation instead of specifying the behavior.
+- Use the test framework and the fixtures the project already has.
+- Let a test's name read as a sentence of what is expected.
+  A row in a table may name only its case.
 
-## Mocking
+## Test first
 
-- Prefer fakes, stubs or in-memory implementations to a mocking framework.
-- Use the real in-process collaborator;
-  fake your own interface only where it stands in for a slow boundary, and never assert on calls into your own code.
-- Mock only an external dependency you don't control.
-- Use the right term: a *mock* asserts on how it was called, a *fake* is a lightweight working implementation, a *stub* returns fixed data.
-
-## Naming
-
-Test names describe behavior and read as a sentence of what's expected, without the word "test" beyond the framework's required prefix or suffix.
+When the task asks for TDD, write the test and see it fail before you write the code.
+Write the least code that passes, then clean up.
