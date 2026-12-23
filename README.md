@@ -32,6 +32,9 @@ and it searches and reads GitHub repositories without cloning them.
 Run `./update-plugins.sh` (`update-plugins.ps1` on Windows) after changing a plugin.
 It mirrors each installed plugin's source into the cache directory
 that `~/.claude/plugins/installed_plugins.json` records for it, and skips a plugin that is not installed.
+It leaves out a plugin's top-level `bin/` and deletes the installed one,
+so the first `prowler` run after a deploy builds the new source.
+Keep no source in such a `bin/`: it is never deployed.
 The shell script needs `jq` and `rsync`.
 
 Never bump a plugin's version.

@@ -1,5 +1,6 @@
 # update-plugins.ps1 puts this repository's plugins into use on this machine.
 # It mirrors each one into the cache directory Claude Code installed it in, and skips a plugin that is not installed.
+# It leaves out a plugin's top-level bin/ and deletes the installed one, so that the next run there builds the new source.
 # It runs from any directory.
 $ErrorActionPreference = 'Stop'
 
@@ -12,7 +13,7 @@ $installed = if (Test-Path $installedPath) { Get-Content $installedPath -Raw | C
 
 foreach ($plugin in $manifest.plugins) {
     $key = "$($plugin.name)@$($manifest.name)"
-    $sourceDir = Join-Path $repoRoot $plugin.source
+    $sourceDir = [IO.Path]::GetFullPath((Join-Path $repoRoot $plugin.source))
     $entry = if ($installed) { $installed.plugins.$key } else { $null }
     $target = if ($entry) { $entry[0].installPath } else { $null }
 
@@ -22,9 +23,12 @@ foreach ($plugin in $manifest.plugins) {
     }
 
     # `claude plugin update` skips a plugin whose version is unchanged.
-    robocopy $sourceDir $target /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    # The full path keeps a bin/ deeper down, such as one in test data, in the copy.
+    robocopy $sourceDir $target /MIR /XD (Join-Path $sourceDir 'bin') /NFL /NDL /NJH /NJS /NP | Out-Null
     # robocopy uses the exit codes below 8 for success.
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $key (exit $LASTEXITCODE)" }
+    $targetBin = Join-Path $target 'bin'
+    if (Test-Path $targetBin) { Remove-Item $targetBin -Recurse -Force }
     Write-Host "Synced: $key -> $target"
 }
 
