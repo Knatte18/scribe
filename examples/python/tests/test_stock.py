@@ -22,10 +22,13 @@ def test_reserving_lowers_what_is_left(tmp_path: Path) -> None:
     assert stock.has("BOLT-8", 21) is False
 
 
-@pytest.mark.parametrize("content, expected", [
-    ("NUT-8,40\nBOLT-8,-1\n", "line 2:"),
-    ("BOLT-8,120\nBOLT-8,5\n", "line 2:"),
-])
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        ("NUT-8,40\nBOLT-8,-1\n", "line 2:"),
+        ("BOLT-8,120\nBOLT-8,5\n", "line 2:"),
+    ],
+)
 def test_malformed_line_is_named_by_its_number(tmp_path: Path, content: str, expected: str) -> None:
     path = tmp_path / "stock.txt"
     path.write_text(content, encoding="utf-8")

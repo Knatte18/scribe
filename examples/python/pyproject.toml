@@ -4,7 +4,10 @@ version = "0.1.0"
 requires-python = ">=3.12"
 
 [dependency-groups]
-dev = ["pytest>=9"]
+dev = ["pytest>=9", "ruff>=0.17"]
+
+[tool.ruff]
+line-length = 120
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
