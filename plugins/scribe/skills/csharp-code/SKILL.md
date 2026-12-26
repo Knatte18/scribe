@@ -21,7 +21,9 @@ using System;
 
 - Write the docstring in `/// <summary>` alone.
   Write no `<param>`, `<typeparam>`, `<returns>` or `<exception>` tags.
-- On a member that implements an interface member or overrides a base member, write `/// <inheritdoc/>`.
+- Put `/// <summary>` and `/// </summary>` each on a line of its own, also when the text between them is one line:
+  it is easier to read.
+- On a member that implements an interface member or overrides a base member, write `/// <inheritdoc/>` on one line.
   Write a summary there only when the member adds behavior.
 
 ```csharp
