@@ -14,6 +14,9 @@ A project's own `CLAUDE.md` wins over any rule here.
   user input, command-line arguments, config files, network responses, output of other processes and input from an agent.
 - Trust everything inside: never check again what a type, a constructor or a caller already guarantees.
 - Make the signature strict, so that wrong use is hard to write.
+  Give neighboring parameters that a caller could swap types of their own, or make the call name them.
+  A harmless pair, such as `(int x, int y)`, is no finding.
+  Replace a boolean parameter that picks between two behaviors with two functions or an enum.
   Wrong use is the caller's fault: write no guard and no test for it, in public APIs too.
 - Leave existing guards your change does not touch as they are.
 
@@ -54,7 +57,8 @@ A project's own `CLAUDE.md` wins over any rule here.
 
 - When a function you add or change is longer than 60 lines, split it if each part can get a precise name.
   If the parts cannot be named, as in a long table or a flat `switch`, keep it whole.
-  When a lint or a reviewer flags it, split it or answer with that reason.
+  When the cases of a long `switch` do work, keep the `switch` and move that work into named functions.
+  Never replace it with a map to shorten it.
 - Give each file one subject.
   Put new code in the file that has its subject, and create a file only when none does.
 - Leave long functions and files your change does not touch as they are.
@@ -114,6 +118,10 @@ Name, signature and docstring together tell the reader everything needed to use 
 - Build, test and lint with the project's own commands, and format the files you changed, no others.
 - Fix what fails, and never skip or disable a failing test.
   If the fix goes beyond the task, stop and report it.
+- When a fix for a lint or review finding would make the code harder to read,
+  keep the better code and answer with the reason.
+  For a lint, give the reason in a suppression.
+  Never loosen a rule or a threshold to pass.
 - Never pipe these commands to `grep`, `head` or `tail`: the pipe hides a failure.
 - If a tool is missing, say which step you left out.
   Never add a dependency or change the lockfile to make a check run.
